@@ -42,6 +42,9 @@ func TestRepositoryReview(t *testing.T) {
 	posts := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if posts > 0 {
+			require.Equal(t, "Bearer test-secret", r.Header.Get("Authorization"))
+		}
 		switch r.URL.Path {
 		case "/repos/acme/project", "/repositories/37":
 			fmt.Fprint(w, `{"id":37,"name":"project","owner":{"login":"acme"}}`)
@@ -74,9 +77,9 @@ func TestRepositoryReview(t *testing.T) {
 		}
 		return "", errors.New("ungranted")
 	}, client: func(context.Context, string) (*github.Client, error) { return api, nil }}
-	_, err = s.Connect(ctx, root, Remote{"upstream", "other/repo"}, "public")
+	_, err = s.Connect(ctx, root, Remote{"upstream", "other/repo"}, "public", "")
 	require.Error(t, err)
-	b, err := s.Connect(ctx, root, Remote{"upstream", "acme/project"}, "public")
+	b, err := s.Connect(ctx, root, Remote{"upstream", "acme/project"}, "public", "")
 	require.NoError(t, err)
 	require.EqualValues(t, 37, b.ID)
 	_, err = s.Read(ctx, other, 0, "pulls", 0, "")
@@ -97,6 +100,15 @@ func TestRepositoryReview(t *testing.T) {
 	_, err = r.postReview(ctx, 9, "abc", "Finding")
 	require.NoError(t, err)
 	require.Equal(t, 1, posts)
+	_, err = s.Connect(ctx, root, Remote{"upstream", "acme/project"}, "token", "test-secret")
+	require.NoError(t, err)
+	state, err := s.State(ctx, root)
+	require.NoError(t, err)
+	visible, err := json.Marshal(state)
+	require.NoError(t, err)
+	require.NotContains(t, string(visible), "test-secret")
+	_, err = s.Read(ctx, root, 37, "pulls", 0, "")
+	require.NoError(t, err)
 	require.NoError(t, s.Store.DeleteWorkspaceKV(ctx, root, "github.repository"))
 	_, err = s.Read(ctx, root, 0, "pull", 9, "")
 	require.Error(t, err)

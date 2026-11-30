@@ -24,6 +24,12 @@ type Binding struct {
 	ID         int64  `json:"id"`
 	Credential string `json:"credential"`
 }
+
+// storedBinding is private to workspace storage. API and tool responses use Binding.
+type storedBinding struct {
+	Binding
+	Token string `json:"token,omitempty"`
+}
 type State struct {
 	Remotes []Remote `json:"remotes"`
 	Branch  string   `json:"branch,omitempty"`
@@ -53,6 +59,13 @@ func githubRemote(raw string) string {
 	return name
 }
 func (s Service) Binding(ctx context.Context, cwd string) (*Binding, error) {
+	record, err := s.storedBinding(ctx, cwd)
+	if err != nil || record == nil {
+		return nil, err
+	}
+	return &record.Binding, nil
+}
+func (s Service) storedBinding(ctx context.Context, cwd string) (*storedBinding, error) {
 	if cwd == "" {
 		return nil, errors.New("select a workspace")
 	}
@@ -60,7 +73,7 @@ func (s Service) Binding(ctx context.Context, cwd string) (*Binding, error) {
 	if err != nil {
 		return nil, err
 	}
-	var b Binding
+	var b storedBinding
 	err = s.Store.GetWorkspaceKV(ctx, s.Scope(root), "github.repository", &b)
 	if errors.Is(err, libdbexec.ErrNotFound) {
 		return nil, nil
@@ -108,7 +121,20 @@ func (s Service) api(ctx context.Context, mode string) (*github.Client, error) {
 	}
 	return newClient(ctx, mode)
 }
-func (s Service) Connect(ctx context.Context, root string, selected Remote, mode string) (*Binding, error) {
+func (s Service) bindingClient(ctx context.Context, mode, token string) (*github.Client, error) {
+	if mode != "token" {
+		return s.api(ctx, mode)
+	}
+	if token == "" {
+		return nil, errors.New("enter a GitHub personal access token")
+	}
+	client, err := s.api(ctx, "public")
+	if err != nil {
+		return nil, err
+	}
+	return client.WithAuthToken(token), nil
+}
+func (s Service) Connect(ctx context.Context, root string, selected Remote, mode, token string) (*Binding, error) {
 	state, err := s.State(ctx, root)
 	if err != nil {
 		return nil, err
@@ -117,7 +143,8 @@ func (s Service) Connect(ctx context.Context, root string, selected Remote, mode
 		if remote != selected {
 			continue
 		}
-		client, err := s.api(ctx, mode)
+		token = strings.TrimSpace(token)
+		client, err := s.bindingClient(ctx, mode, token)
 		if err != nil {
 			return nil, err
 		}
@@ -130,7 +157,10 @@ func (s Service) Connect(ctx context.Context, root string, selected Remote, mode
 			return nil, errors.New("missing GitHub repository ID")
 		}
 		b := Binding{Remote: remote, ID: repo.GetID(), Credential: mode}
-		data, err := json.Marshal(b)
+		if mode != "token" {
+			token = ""
+		}
+		data, err := json.Marshal(storedBinding{Binding: b, Token: token})
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +169,7 @@ func (s Service) Connect(ctx context.Context, root string, selected Remote, mode
 	return nil, errors.New("select a current GitHub remote from this workspace")
 }
 func (s Service) resolve(ctx context.Context, cwd string, expected int64) (repository, error) {
-	b, err := s.Binding(ctx, cwd)
+	b, err := s.storedBinding(ctx, cwd)
 	if err != nil {
 		return repository{}, err
 	}
@@ -149,7 +179,7 @@ func (s Service) resolve(ctx context.Context, cwd string, expected int64) (repos
 	if expected != 0 && expected != b.ID {
 		return repository{}, ErrStale
 	}
-	client, err := s.api(ctx, b.Credential)
+	client, err := s.bindingClient(ctx, b.Credential, b.Token)
 	if err != nil {
 		return repository{}, err
 	}

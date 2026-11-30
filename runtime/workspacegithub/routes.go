@@ -76,11 +76,12 @@ func (s Service) request(w http.ResponseWriter, r *http.Request) (any, error) {
 		var req struct {
 			Remote
 			Credential string `json:"credential"`
+			Token      string `json:"token"`
 		}
 		if err := decoder.Decode(&req); err != nil {
 			return nil, err
 		}
-		return s.Connect(ctx, root, req.Remote, req.Credential)
+		return s.Connect(ctx, root, req.Remote, req.Credential, req.Token)
 	}
 	var req struct {
 		RepoID int64  `json:"repoId"`
