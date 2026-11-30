@@ -1,6 +1,7 @@
 use contenox_e2e::{Acp, Instance, Script, ToolCall, Turn};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 fn editor(label: &str, script: &Script) -> Instance {
     let cx = Instance::named(label).expect("scratch instance");
@@ -208,6 +209,118 @@ fn the_session_works_in_the_directory_the_editor_opened() {
         "and not in the directory the agent process was started in"
     );
 }
+
+#[test]
+fn a_fresh_client_recovers_the_project_from_the_saved_session_id() {
+    let cx = editor(
+        "acp-restore-project",
+        &Script::new()
+            .route("coding")
+            .turns(write_note("restored\n")),
+    );
+    let archived = cx.work().join("archived");
+    let recent = cx.work().join("recent");
+    std::fs::create_dir(&archived).unwrap();
+    std::fs::create_dir(&recent).unwrap();
+    std::fs::write(recent.join("notes.txt"), "recent\n").unwrap();
+    let saved_id = {
+        let (mut acp, _) = handshake(&cx, &["acp"]);
+        let id = acp.new_session(&archived).expect("create archived session");
+        acp.new_session(&recent)
+            .expect("create another project's session");
+        id
+    };
+
+    let (mut restored, _) = handshake(&cx, &["acp"]);
+    let sessions = restored
+        .session_list()
+        .expect("read persisted session index");
+    let saved = sessions
+        .iter()
+        .find(|row| row["sessionId"] == saved_id)
+        .expect("find saved ID after process restart");
+    assert_eq!(saved["cwd"], json!(archived));
+    restored
+        .call(
+            "session/load",
+            json!({
+                "sessionId": saved_id, "cwd": saved["cwd"], "mcpServers": []
+            }),
+        )
+        .expect("receive load response")
+        .ok()
+        .expect("load saved session");
+
+    let turn = restored
+        .prompt(&saved_id, "write a note")
+        .expect("use restored session");
+    assert_eq!(
+        turn.written_paths(),
+        vec![archived.join("notes.txt").display().to_string()]
+    );
+    assert_eq!(
+        std::fs::read_to_string(archived.join("notes.txt")).unwrap(),
+        "restored\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(recent.join("notes.txt")).unwrap(),
+        "recent\n"
+    );
+    assert!(!cx.work().join("notes.txt").exists());
+}
+
+#[test]
+fn a_restarted_runtime_lists_each_saved_project_session_across_pages() {
+    let cx = editor("acp-paged-projects", &Script::new().turn("ready"));
+    let left = cx.work().join("left");
+    let right = cx.work().join("right");
+    std::fs::create_dir(&left).unwrap();
+    std::fs::create_dir(&right).unwrap();
+    let mut remaining = HashMap::new();
+    {
+        let (mut acp, _) = handshake(&cx, &["acp"]);
+        // The runtime serves 100 sessions per page.
+        for i in 0..101 {
+            let dir = if i % 2 == 0 { &left } else { &right };
+            let id = acp.new_session(dir).expect("create session");
+            remaining.insert(id, json!(dir));
+        }
+    }
+    let (mut acp, _) = handshake(&cx, &["acp"]);
+    let started = Instant::now();
+    let mut params = json!({});
+    let mut pages = 0;
+    loop {
+        let page = acp.call("session/list", params).unwrap().ok().unwrap();
+        let rows = page["sessions"].as_array().expect("session list");
+        assert!(!rows.is_empty(), "unexpected empty page: {page}");
+        for row in rows {
+            let id = row["sessionId"].as_str().expect("session ID");
+            let cwd = remaining
+                .remove(id)
+                .expect("session was created and occurs only once");
+            assert_eq!(row["cwd"], cwd, "saved cwd for {id}");
+        }
+        pages += 1;
+        let Some(cursor) = page["nextCursor"]
+            .as_str()
+            .filter(|cursor| !cursor.is_empty())
+        else {
+            break;
+        };
+        params = json!({"cursor": cursor});
+    }
+    assert!(
+        remaining.is_empty(),
+        "missing saved sessions: {remaining:?}"
+    );
+    assert!(pages >= 2, "fixture must exercise a continuation request");
+    eprintln!(
+        "restored session index: 101 sessions, {pages} pages in {:?}",
+        started.elapsed()
+    );
+}
+
 #[test]
 fn the_hardened_profile_never_offers_mission() {
     let cx = editor("acpx-commands", &Script::new().turn("hello"));
