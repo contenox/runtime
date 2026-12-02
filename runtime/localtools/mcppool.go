@@ -619,15 +619,18 @@ func (p *MCPSessionPool) listTools(ctx context.Context) ([]*mcp.Tool, error) {
 			err,
 		)
 	}
-	result, err := session.ListTools(ctx, nil)
-	if err != nil {
-		return nil, newMCPError(
-			ErrMCPListToolsFailed,
-			fmt.Sprintf("mcp %q: list-tools failed", p.cfg.Name),
-			err,
-		)
+	var tools []*mcp.Tool
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			return nil, newMCPError(
+				ErrMCPListToolsFailed,
+				fmt.Sprintf("mcp %q: list-tools failed", p.cfg.Name),
+				err,
+			)
+		}
+		tools = append(tools, tool)
 	}
-	return result.Tools, nil
+	return tools, nil
 }
 
 func mcpCollectText(contents []mcp.Content) string {

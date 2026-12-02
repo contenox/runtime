@@ -7,7 +7,32 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/require"
 )
+
+func TestMCPDiscoveryReadsEveryPage(t *testing.T) {
+	peer := &mcp.Implementation{Name: "pagination-test", Version: "1"}
+	server := mcp.NewServer(peer, &mcp.ServerOptions{PageSize: 1})
+	for _, name := range []string{"alpha", "beta"} {
+		mcp.AddTool(server, &mcp.Tool{Name: name}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
+			return nil, struct{}{}, nil
+		})
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(t.Context(), st, nil)
+	require.NoError(t, err)
+	defer ss.Close()
+	pool := NewMCPSessionPool(MCPServerConfig{Name: "test"})
+	pool.session, err = mcp.NewClient(peer, nil).Connect(t.Context(), ct, nil)
+	require.NoError(t, err)
+	defer pool.Close()
+	tools, err := pool.ListTools(t.Context())
+	require.NoError(t, err)
+	require.Len(t, tools, 2)
+	require.Equal(t, "beta", tools[1].Name)
+}
 
 func TestServiceAccountObtainsAndReusesToken(t *testing.T) {
 	tokenCalls := 0
