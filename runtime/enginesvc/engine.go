@@ -321,11 +321,7 @@ func buildTools(engineCtx context.Context, cfg Config, db libdbexec.DBManager, t
 			}
 			return provider.ReadPaths(ctx, call, args)
 		})
-		gated := hitlExemptProviders(
-			wrapper,
-			raw,
-			missiontools.ToolsProviderName,
-		)
+		gated := &hitlExemptRepo{ToolsRepo: wrapper, raw: raw}
 		if _, local := cfg.LocalTools["browser"]; !local {
 			gated.browserLauncher = runtimetypes.ParseDesktopBrowserLauncher(os.Getenv("CONTENOX_DESKTOP_BROWSER"))
 			gated.browserRegistration = store.GetMCPServerByName
@@ -341,21 +337,14 @@ func buildTools(engineCtx context.Context, cfg Config, db libdbexec.DBManager, t
 type hitlExemptRepo struct {
 	taskengine.ToolsRepo
 	raw                 taskengine.ToolsRepo
-	exempt              map[string]bool
 	browserLauncher     *runtimetypes.DesktopBrowserLauncher
 	browserRegistration func(context.Context, string) (*runtimetypes.MCPServer, error)
 }
 
-func hitlExemptProviders(gated, raw taskengine.ToolsRepo, providers ...string) *hitlExemptRepo {
-	exempt := make(map[string]bool, len(providers))
-	for _, p := range providers {
-		exempt[p] = true
-	}
-	return &hitlExemptRepo{ToolsRepo: gated, raw: raw, exempt: exempt}
-}
-
 func (h *hitlExemptRepo) Exec(ctx context.Context, startingTime time.Time, input any, debug bool, args *taskengine.ToolsCall) (any, taskengine.DataType, error) {
-	if args != nil && h.exempt[args.Name] {
+	// Dispatch is governed by missions.fire. The remaining mission tools
+	// communicate with a child the session already owns.
+	if args != nil && args.Name == missiontools.ToolsProviderName && args.ToolName != missiontools.ToolNameStartMission {
 		return h.raw.Exec(ctx, startingTime, input, debug, args)
 	}
 	if args != nil && args.Name == "browser" && h.browserLauncher != nil {

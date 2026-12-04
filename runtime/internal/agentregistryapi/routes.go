@@ -9,10 +9,11 @@ import (
 	"github.com/contenox/runtime/runtime/runtimetypes"
 )
 
-func AddAgentRegistryRoutes(mux *http.ServeMux, svc agentregistryservice.Service) {
-	h := &agentHandler{svc: svc}
+func AddAgentRegistryRoutes(mux *http.ServeMux, svc agentregistryservice.Service, store runtimetypes.Store) {
+	h := &agentHandler{svc: svc, store: store}
 
 	mux.HandleFunc("GET /agents", h.list)
+	mux.HandleFunc("GET /agents/mission-catalog", h.missionCatalog)
 	mux.HandleFunc("POST /agents", h.create)
 	mux.HandleFunc("GET /agents/by-name/{name}", h.getByName)
 	mux.HandleFunc("GET /agents/{id}", h.get)
@@ -20,8 +21,19 @@ func AddAgentRegistryRoutes(mux *http.ServeMux, svc agentregistryservice.Service
 	mux.HandleFunc("DELETE /agents/{id}", h.delete)
 }
 
+func (h *agentHandler) missionCatalog(w http.ResponseWriter, r *http.Request) {
+	workspaceID := apiframework.GetQueryParam(r, "workspaceId", "", "Workspace whose mission agents to include alongside global agents.")
+	agents, err := chainagents.MissionAgents(r.Context(), h.store, workspaceID)
+	if err != nil {
+		_ = apiframework.Error(w, r, err, apiframework.ListOperation)
+		return
+	}
+	_ = apiframework.Encode(w, r, http.StatusOK, agents)
+}
+
 type agentHandler struct {
-	svc agentregistryservice.Service
+	svc   agentregistryservice.Service
+	store runtimetypes.Store
 }
 
 func (h *agentHandler) list(w http.ResponseWriter, r *http.Request) {

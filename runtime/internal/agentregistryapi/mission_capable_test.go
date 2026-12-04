@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/stretchr/testify/require"
 )
@@ -17,6 +18,37 @@ func writeChainAgentFile(t *testing.T, tools string) string {
 	body := `{"id":"agent-x","tasks":[{"id":"loop","handler":"chat_completion","execute_config":{"tools":` + tools + `}}]}`
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 	return path
+}
+
+func TestMissionCatalogListsCurrentDescriptionsForTheWorkspace(t *testing.T) {
+	ctx, svc, srv := setupAgentRegistryAPI(t)
+	local, other := "local", "other"
+	path := filepath.Join(t.TempDir(), "agent.json")
+	write := func(description string) {
+		body := `{"id":"worker","description":"` + description + `","tasks":[{"execute_config":{"tools":["mission"]}}]}`
+		require.NoError(t, os.WriteFile(path, []byte(body), 0600))
+	}
+	write("Review code.")
+	for _, row := range []runtimetypes.Agent{
+		{Name: "reviewer", Enabled: true}, {Name: "editor", Enabled: true, WorkspaceID: &local},
+		{Name: "elsewhere", Enabled: true, WorkspaceID: &other}, {Name: "disabled"},
+	} {
+		require.NoError(t, row.SetChainConfig(runtimetypes.ChainConfig{Path: path}))
+		require.NoError(t, svc.Create(ctx, &row))
+	}
+	require.NoError(t, svc.Create(ctx, newExternalACPAgent(t, "external")))
+	read := func() []missiontools.MissionAgent {
+		resp, err := http.Get(srv.URL + "/agents/mission-catalog?workspaceId=local")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		var got []missiontools.MissionAgent
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
+		return got
+	}
+	require.Equal(t, []missiontools.MissionAgent{{Name: "editor", Description: "Review code."}, {Name: "reviewer", Description: "Review code."}}, read())
+	write("Review Go patches.")
+	require.Equal(t, "Review Go patches.", read()[1].Description)
 }
 
 func TestIntegration_AgentRegistryAPI_ListMarksMissionCapableAgents(t *testing.T) {

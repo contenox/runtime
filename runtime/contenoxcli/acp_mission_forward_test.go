@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/contenox/runtime/runtime/fleetservice"
+	"github.com/contenox/runtime/runtime/missionservice"
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/stretchr/testify/require"
 )
@@ -145,6 +147,36 @@ func TestUnit_MissionForwarder_GetByName(t *testing.T) {
 
 	_, err = f.GetByName(context.Background(), "not-an-agent")
 	require.Error(t, err, "an unknown agent must surface as an error (read as 'not a named agent')")
+}
+
+func TestMissionForwarderDiscoversAgentsAndReadsResultsOnTheDispatchHost(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/agents/mission-catalog", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("workspaceId") != "project A" || r.Header.Get("Authorization") != "Bearer test-token" {
+			http.Error(w, "unexpected workspace or credential", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]missiontools.MissionAgent{{Name: "editor", Description: "Edit code."}})
+	})
+	mux.HandleFunc("GET /api/missions/child", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(missionservice.Mission{ID: "child", Status: missionservice.StatusLanded})
+	})
+	mux.HandleFunc("GET /api/missions/child/reports", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]missionservice.Report{{Summary: "Applied the patch."}})
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	f := newTestForwarder(t, map[string]string{envServeURL: server.URL, envServeToken: "test-token"})
+	agents, err := f.forwardConfig().Agents(t.Context(), "project A")
+	require.NoError(t, err)
+	require.Equal(t, []missiontools.MissionAgent{{Name: "editor", Description: "Edit code."}}, agents)
+	mission, err := f.Get(t.Context(), "child")
+	require.NoError(t, err)
+	require.Equal(t, missionservice.StatusLanded, mission.Status)
+	reports, err := f.ListReports(t.Context(), "child", 20)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	require.Equal(t, "Applied the patch.", reports[0].Summary)
 }
 
 func TestUnit_NormalizeBaseURL(t *testing.T) {

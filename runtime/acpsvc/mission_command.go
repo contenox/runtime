@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	libacp "github.com/contenox/runtime/libacp"
 	"github.com/contenox/runtime/runtime/chainagents"
 	"github.com/contenox/runtime/runtime/internal/clikv"
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 )
 
@@ -76,29 +76,23 @@ func missionFixHint(command, configKey, placeholder string, choices []string) st
 		command, example, missionChoices(choices), configKey, placeholder)
 }
 
-func (t *Transport) missionAgentNames(ctx context.Context) []string {
+func (t *Transport) missionAgents(ctx context.Context, workspaceID string) ([]missiontools.MissionAgent, error) {
+	if f := t.deps.MissionForwarded; f != nil && f.Agents != nil {
+		return f.Agents(ctx, workspaceID)
+	}
 	if t.deps.DB == nil {
-		return nil
+		return nil, nil
 	}
 	store := runtimetypes.New(t.deps.DB.WithoutTransaction())
-	var names []string
-	var cursor *time.Time
-	for {
-		page, err := store.ListAgents(ctx, cursor, runtimetypes.MAXLIMIT)
-		if err != nil || len(page) == 0 {
-			break
-		}
-		for _, a := range page {
-			if a.Enabled && chainagents.MissionCapable(a) {
-				names = append(names, a.Name)
-			}
-		}
-		if len(page) < runtimetypes.MAXLIMIT {
-			break
-		}
-		cursor = &page[len(page)-1].CreatedAt
+	return chainagents.MissionAgents(ctx, store, workspaceID)
+}
+
+func (t *Transport) missionAgentNames(ctx context.Context) []string {
+	agents, _ := t.missionAgents(ctx, t.workspaceID())
+	names := make([]string, 0, len(agents))
+	for _, agent := range agents {
+		names = append(names, agent.Name)
 	}
-	sort.Strings(names)
 	return names
 }
 

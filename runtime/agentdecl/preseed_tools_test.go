@@ -57,6 +57,7 @@ var promptProse = map[string]bool{
 var toolShapedToken = regexp.MustCompile(`\b[a-z]+(?:_[a-z]+)+\b`)
 
 var servedToolsets = map[string]bool{
+	"browser":     true, // Served by the desktop Browser connector when installed.
 	"local_fs":    true,
 	"local_shell": true,
 	"native-git":  true,

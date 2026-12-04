@@ -25,7 +25,7 @@ func presetTestServer(t *testing.T) (*http.ServeMux, string) {
 	dir := t.TempDir()
 	svc := agentregistryservice.New(db)
 	mux := http.NewServeMux()
-	AddAgentRegistryRoutes(mux, svc)
+	AddAgentRegistryRoutes(mux, svc, runtimetypes.New(db.WithoutTransaction()))
 	AddAgentPresetRoutes(mux, svc, dir)
 	return mux, dir
 }

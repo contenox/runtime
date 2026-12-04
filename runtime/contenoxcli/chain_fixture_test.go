@@ -137,6 +137,10 @@ func TestUnit_ShippedAgents_ScopeToolExecutionNodes(t *testing.T) {
 				if task.Handler != taskengine.HandleExecuteToolCalls {
 					continue
 				}
+				if task.ID == "chain-acp-browser-tools" {
+					require.ElementsMatch(t, []string{"browser", "mission"}, task.ExecuteConfig.Tools)
+					continue
+				}
 				require.Contains(t, task.ExecuteConfig.Tools, "*", "task %s tools", task.ID)
 				require.Contains(t, task.ExecuteConfig.ToolsPolicies, "local_fs", "task %s", task.ID)
 				require.Contains(t, task.ExecuteConfig.ToolsPolicies, "webtools", "task %s", task.ID)

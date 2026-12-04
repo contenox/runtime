@@ -17,6 +17,7 @@ import (
 	"github.com/contenox/runtime/runtime/fleetservice"
 	"github.com/contenox/runtime/runtime/internal/clikv"
 	"github.com/contenox/runtime/runtime/missionservice"
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
 )
@@ -33,6 +34,21 @@ type MissionAgentResolver interface {
 
 func (t *Transport) hasMissionCapability() bool {
 	return t.deps.Fleet != nil && t.deps.Agents != nil
+}
+
+func (t *Transport) missionContext(ctx context.Context, sess *sessionEntry) context.Context {
+	if sess.MissionID != "" {
+		return missiontools.WithMissionID(ctx, sess.MissionID)
+	}
+	if !t.hasMissionCapability() {
+		return ctx
+	}
+	return missiontools.WithParentSession(ctx, missiontools.ParentSession{
+		ID: sess.InternalSessionID, Cwd: sess.Cwd,
+		Agents: func(ctx context.Context) ([]missiontools.MissionAgent, error) {
+			return t.missionAgents(ctx, sess.WorkspaceID)
+		},
+	})
 }
 
 func (t *Transport) handleMission(ctx context.Context, sess *sessionEntry, args string) (string, error) {
@@ -85,14 +101,6 @@ func (t *Transport) handleMission(ctx context.Context, sess *sessionEntry, args 
 	})
 	if err != nil {
 		return "", err
-	}
-
-	sess.mu.Lock()
-	sess.FiredMissions = true
-	sid, hasSID := t.acpSessionForContenoxID(sess.InternalSessionID)
-	sess.mu.Unlock()
-	if hasSID {
-		t.persistSessionFiredMission(ctx, store, sid)
 	}
 
 	agentRole := "default mission agent"
@@ -190,32 +198,6 @@ func splitFirstToken(args string) (first, rest string) {
 		return args[:i], strings.TrimSpace(args[i+1:])
 	}
 	return args, ""
-}
-
-const acpSessionFiredKVPrefix = "acp:session_fired_missions:"
-
-type sessionFiredRecord struct {
-	Fired bool `json:"fired"`
-}
-
-func (t *Transport) persistSessionFiredMission(ctx context.Context, store runtimetypes.Store, sid libacp.SessionID) {
-	raw, err := json.Marshal(sessionFiredRecord{Fired: true})
-	if err != nil {
-		return
-	}
-	if err := store.SetKV(ctx, acpSessionFiredKVPrefix+string(sid), raw); err != nil {
-		reportErr, _, end := t.tracker().Start(ctx, "persist_fired_mission", "acp_session", "session_id", string(sid))
-		reportErr(err)
-		end()
-	}
-}
-
-func (t *Transport) readSessionFiredMission(ctx context.Context, store runtimetypes.Store, sid libacp.SessionID) bool {
-	var rec sessionFiredRecord
-	if err := store.GetKV(ctx, acpSessionFiredKVPrefix+string(sid), &rec); err != nil {
-		return false
-	}
-	return rec.Fired
 }
 
 const acpSessionMissionKVPrefix = "acp:session_mission:"

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/contenox/runtime/runtime/missionservice"
@@ -34,18 +35,39 @@ type AttentionResolver interface {
 	AnswerAsAgent(ctx context.Context, askID, text string) error
 }
 
-func WithParentSessionID(ctx context.Context, contenoxSessionID string) context.Context {
-	if strings.TrimSpace(contenoxSessionID) == "" {
+type ParentSession struct {
+	ID     string
+	Cwd    string
+	Agents func(context.Context) ([]MissionAgent, error)
+
+	// The engine requests schemas for multiple steps in one turn. Reuse the
+	// discovery snapshot there, and consult Agents again before dispatch.
+	discover func() ([]MissionAgent, error)
+}
+
+func WithParentSession(ctx context.Context, session ParentSession) context.Context {
+	if strings.TrimSpace(session.ID) == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, parentSessionCtxKey{}, contenoxSessionID)
+	if list := session.Agents; list != nil {
+		session.discover = sync.OnceValues(func() ([]MissionAgent, error) { return list(ctx) })
+	}
+	return context.WithValue(ctx, parentSessionCtxKey{}, session)
+}
+
+func WithParentSessionID(ctx context.Context, id string) context.Context {
+	return WithParentSession(ctx, ParentSession{ID: id})
 }
 
 type parentSessionCtxKey struct{}
 
 func ParentSessionIDFromContext(ctx context.Context) string {
-	id, _ := ctx.Value(parentSessionCtxKey{}).(string)
-	return id
+	return parentSession(ctx).ID
+}
+
+func parentSession(ctx context.Context) ParentSession {
+	session, _ := ctx.Value(parentSessionCtxKey{}).(ParentSession)
+	return session
 }
 
 func supervisorTools() []taskengine.Tool {

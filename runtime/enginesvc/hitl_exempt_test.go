@@ -82,7 +82,7 @@ func TestDesktopBrowserSelectedProfileGatesDispatch(t *testing.T) {
 	require.NoError(t, call("default", "snapshot"))
 	require.Len(t, calls, 1)
 	require.Equal(t, server.DesktopBrowserKey(), (<-calls).DesktopBrowser)
-	for _, tool := range []string{"navigate", "snapshot", "screenshot", "click", "type_text"} {
+	for _, tool := range []string{"navigate", "snapshot", "screenshot", "click", "type_text", "fill", "select_option", "press_key"} {
 		require.NoError(t, call("browser_research", tool))
 		require.Equal(t, server.DesktopBrowserKey(), (<-calls).DesktopBrowser)
 	}
@@ -99,20 +99,21 @@ func (e execRecorder) Exec(_ context.Context, _ time.Time, _ any, _ bool, _ *tas
 	return "ok", taskengine.DataTypeString, nil
 }
 
-func TestUnit_HITLExempt_MissionProviderBypassesGate(t *testing.T) {
+func TestUnit_HITLExempt_MissionStartUsesTheGate(t *testing.T) {
 	var hits []string
 	gated := execRecorder{hits: &hits, tag: "gated"}
 	raw := execRecorder{hits: &hits, tag: "raw"}
-	repo := hitlExemptProviders(gated, raw, "mission")
+	repo := &hitlExemptRepo{ToolsRepo: gated, raw: raw}
 
 	now := time.Now()
 	_, _, err := repo.Exec(context.Background(), now, nil, false, &taskengine.ToolsCall{Name: "mission", ToolName: "mission_report"})
+	require.NoError(t, err)
+	_, _, err = repo.Exec(context.Background(), now, nil, false, &taskengine.ToolsCall{Name: "mission", ToolName: "mission_start"})
 	require.NoError(t, err)
 	_, _, err = repo.Exec(context.Background(), now, nil, false, &taskengine.ToolsCall{Name: "local_fs", ToolName: "read_file"})
 	require.NoError(t, err)
 	_, _, err = repo.Exec(context.Background(), now, nil, false, nil)
 	require.NoError(t, err)
 
-	require.Equal(t, []string{"raw", "gated", "gated"}, hits,
-		"mission provider bypasses the gate; every other call — including a nil ToolsCall — stays gated")
+	require.Equal(t, []string{"raw", "gated", "gated", "gated"}, hits)
 }

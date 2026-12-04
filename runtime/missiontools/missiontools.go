@@ -97,17 +97,29 @@ func (p *provider) GetToolsForToolsByName(ctx context.Context, name string) ([]t
 			finishToolSchema(),
 		}, nil
 	}
-	if ParentSessionIDFromContext(ctx) != "" {
-		tools := []taskengine.Tool{}
-		if p.supervisor != nil && p.resolver != nil {
-			tools = append(tools, supervisorTools()...)
-		}
-		if p.canSpawn() {
-			tools = append(tools, startMissionToolSchema())
-		}
+	parent := parentSession(ctx)
+	tools := []taskengine.Tool{}
+	if parent.ID == "" {
 		return tools, nil
 	}
-	return []taskengine.Tool{}, nil
+	if p.supervisor != nil && p.resolver != nil {
+		tools = supervisorTools()
+	}
+	if !p.canSpawn() {
+		return tools, nil
+	}
+	var agents []MissionAgent
+	if parent.discover != nil {
+		var err error
+		agents, err = parent.discover()
+		if err != nil {
+			return nil, taskengine.ToolsToolsUnavailable(ToolsProviderName, fmt.Errorf("list mission agents: %w", err))
+		}
+		if len(agents) == 0 {
+			return tools, nil
+		}
+	}
+	return append(tools, startMissionToolSchema(agents)), nil
 }
 
 func (p *provider) Exec(ctx context.Context, _ time.Time, input any, _ bool, call *taskengine.ToolsCall) (any, taskengine.DataType, error) {
@@ -125,11 +137,11 @@ func (p *provider) Exec(ctx context.Context, _ time.Time, input any, _ bool, cal
 		}
 		return p.execAnswer(ctx, parentSessionID, input, call)
 	case ToolNameStartMission:
-		parentSessionID := ParentSessionIDFromContext(ctx)
-		if parentSessionID == "" {
-			return nil, taskengine.DataTypeAny, fmt.Errorf("missiontools: %s is only available to a session that fired missions", call.ToolName)
+		parent := parentSession(ctx)
+		if parent.ID == "" || MissionIDFromContext(ctx) != "" {
+			return nil, taskengine.DataTypeAny, fmt.Errorf("missiontools: %s requires a supervising session", call.ToolName)
 		}
-		return p.execStartMission(ctx, parentSessionID, input, call)
+		return p.execStartMission(ctx, parent, input, call)
 	}
 	missionID := MissionIDFromContext(ctx)
 	if missionID == "" {

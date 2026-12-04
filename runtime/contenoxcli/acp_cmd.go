@@ -348,6 +348,13 @@ func runACPProfile(cmd *cobra.Command, profile acpProfile) error {
 	}
 
 	fleetRef := &fleetHolder{}
+	isDispatchedUnit := strings.TrimSpace(os.Getenv(profile.chainEnv)) != ""
+	var forwarder *missionForwarder
+	var subagentWatcher missiontools.SubagentWatcher = missions
+	if profile.embedFleet && !isDispatchedUnit && strings.TrimSpace(os.Getenv(envServeURL)) != "" {
+		forwarder = newMissionForwarder()
+		subagentWatcher = forwarder
+	}
 	eventTools := &eventtools.Provider{History: workspacetriggers.History{DB: db, Log: eventLog, Store: workspacetriggers.Store{DB: db}}, Check: triggerCheck(agentregistryservice.New(db), hitlservice.NewPolicyValidator(acpPolicySource(contenoxDir), runtimetypes.LocalTenantID, "")), Events: workspaceEvents, Store: workspacetriggers.Store{DB: db}, WorkspaceID: workspaceID, Cwd: acpsvc.NewACPCwdResolver(func() *acpsvc.Transport { return transport })}
 	tools := map[string]taskengine.ToolsRepo{
 		"events":   eventTools,
@@ -381,7 +388,7 @@ func runACPProfile(cmd *cobra.Command, profile acpProfile) error {
 		}, missiontools.WithSupervision(
 			missionSupervision{missions: missions, hitl: acpHITL},
 			missionSupervision{missions: missions, hitl: acpHITL},
-		), missiontools.WithSpawner(fleetSpawner{fleet: fleetRef.get}, missions, subagentDefaults(db))),
+		), missiontools.WithSpawner(fleetSpawner{fleet: fleetRef.get}, subagentWatcher, subagentDefaults(db))),
 	}
 	if oracleCfg.enabled() {
 		tools[oracletools.ToolsProviderName] = oracletools.New(oracleResolver{
@@ -479,12 +486,10 @@ func runACPProfile(cmd *cobra.Command, profile acpProfile) error {
 	)
 	var sessionRouter *acpsvc.SessionRouter
 	var nativeTurns *nativeturn.Registry
-	isDispatchedUnit := strings.TrimSpace(os.Getenv(profile.chainEnv)) != ""
 	switch {
 	case !profile.embedFleet || isDispatchedUnit:
-	case strings.TrimSpace(os.Getenv(envServeURL)) != "":
-		fwd := newMissionForwarder()
-		missionFleet, missionAgents, missionForward = fwd, fwd, fwd.forwardConfig()
+	case forwarder != nil:
+		missionFleet, missionAgents, missionForward = forwarder, forwarder, forwarder.forwardConfig()
 	case engine != nil:
 		fleet, agents, stop, buildErr := buildInProcessFleet(ctx, inProcessFleetDeps{
 			db:          db,

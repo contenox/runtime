@@ -69,7 +69,7 @@ func TestUnit_ChainEquivalence_CompiledACPTreeMatchesTheHandWrittenChain(t *test
 		}
 	}
 	require.NotNil(t, router, "the compiled tree opens with a router")
-	require.GreaterOrEqual(t, len(router.Transition.Branches), 4, "three destinations plus a default")
+	require.Equal(t, "chain-acp-browser-agent", gotoFor(router, taskengine.OpEquals, "browser"))
 	for _, branch := range router.Transition.Branches {
 		assert.NotEmpty(t, equivalenceTaskByID(compiled, branch.Goto), "router target %q exists", branch.Goto)
 	}
@@ -82,7 +82,11 @@ func TestUnit_ChainEquivalence_CompiledACPTreeMatchesTheHandWrittenChain(t *test
 			agentTasks++
 			assert.Equal(t, codingBudget, loopBudget(compiled, task.ID), "%s keeps the main-loop budget", task.ID)
 			require.NotNil(t, task.ExecuteConfig)
-			assert.Contains(t, task.ExecuteConfig.Tools, "*", "%s inherits every toolset, as the hand-written loop does", task.ID)
+			if task.ID == "chain-acp-browser-agent" {
+				assert.ElementsMatch(t, []string{"browser", "mission"}, task.ExecuteConfig.Tools)
+			} else {
+				assert.Contains(t, task.ExecuteConfig.Tools, "*", "%s inherits every toolset, as the hand-written loop does", task.ID)
+			}
 			assert.False(t, task.ExecuteConfig.PassClientsTools)
 
 			var toolCall *taskengine.TransitionBranch
@@ -103,7 +107,7 @@ func TestUnit_ChainEquivalence_CompiledACPTreeMatchesTheHandWrittenChain(t *test
 			assert.Equal(t, recoveryBudget, loopBudget(compiled, task.ID), "%s keeps the recovery budget", task.ID)
 		}
 	}
-	assert.Equal(t, 3, agentTasks, "coding, general and review each keep a loop")
+	assert.Equal(t, 4, agentTasks, "browser, coding, general and review each have a loop")
 	assert.GreaterOrEqual(t, recoveryTasks, 2, "the tree keeps recovery loops where the chain had them")
 
 	var terminal *taskengine.TaskDefinition

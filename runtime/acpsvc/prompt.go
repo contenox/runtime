@@ -3,6 +3,7 @@ package acpsvc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/contenox/runtime/libtracker"
 	"github.com/contenox/runtime/runtime/agentservice"
 	"github.com/contenox/runtime/runtime/hitlservice"
-	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
 	"github.com/contenox/runtime/runtime/turninput"
@@ -87,6 +87,9 @@ func (d *nativeDriver) Prompt(ctx context.Context, req libacp.PromptRequest, ses
 	t.setProvisionalTitle(ctx, req.SessionID, sess, input)
 
 	if goal, ok := parsePlanCommand(input); ok {
+		if sess.MissionID != "" {
+			return libacp.PromptResponse{}, libacp.InvalidParams("/plan requires a supervising chat")
+		}
 		if !t.hasMissionCapability() {
 			err := planPreambleForMissingFleet()
 			reportErr(err)
@@ -97,6 +100,13 @@ func (d *nativeDriver) Prompt(ctx context.Context, req libacp.PromptRequest, ses
 			t.sendUpdate(ctx, libacp.SessionNotification{SessionID: req.SessionID, Update: libacp.NewAgentMessageChunk(planUsageLine)})
 			t.persistCommandTurn(ctx, sess, planCommandName, "", planUsageLine)
 			return libacp.PromptResponse{StopReason: libacp.StopReasonEndTurn}, nil
+		}
+		agents, err := t.missionAgents(ctx, sess.WorkspaceID)
+		if err != nil {
+			return libacp.PromptResponse{}, fmt.Errorf("list mission agents for /plan: %w", err)
+		}
+		if len(agents) == 0 {
+			return libacp.PromptResponse{}, libacp.InvalidParams("/plan needs an enabled mission agent in this workspace")
 		}
 		input = planPreamble(goal)
 	}
@@ -141,12 +151,7 @@ func (d *nativeDriver) Prompt(ctx context.Context, req libacp.PromptRequest, ses
 		promptCtx = hitlservice.WithPolicyName(promptCtx, policyName)
 	}
 
-	if sess.MissionID != "" {
-		promptCtx = missiontools.WithMissionID(promptCtx, sess.MissionID)
-	}
-	if sess.FiredMissions && sess.InternalSessionID != "" {
-		promptCtx = missiontools.WithParentSessionID(promptCtx, sess.InternalSessionID)
-	}
+	promptCtx = t.missionContext(promptCtx, sess)
 
 	rawCh := make(chan []byte, 64)
 	bus := t.deps.Engine.Bus

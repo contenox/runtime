@@ -28,10 +28,12 @@ func (stubMissions) Finish(context.Context, string, missionservice.Status, strin
 type fixedSpawner struct {
 	calls  int
 	cancel context.CancelFunc
+	spec   missiontools.SubagentSpec
 }
 
-func (s *fixedSpawner) Spawn(context.Context, missiontools.SubagentSpec) (missiontools.SubagentHandle, error) {
+func (s *fixedSpawner) Spawn(_ context.Context, spec missiontools.SubagentSpec) (missiontools.SubagentHandle, error) {
 	s.calls++
+	s.spec = spec
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -92,6 +94,47 @@ func TestUnit_MissionStartRequiresIntent(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "intent")
 	require.Zero(t, spawner.calls)
+}
+
+func TestMissionStartUsesTheCurrentAgentCatalog(t *testing.T) {
+	spawner := &fixedSpawner{}
+	tools := startTools(t, spawner, fixedWatcher{mission: &missionservice.Mission{Status: missionservice.StatusLanded}}, time.Minute)
+	agents := []missiontools.MissionAgent{{Name: "editor", Description: "Apply code changes."}, {Name: "runner"}}
+	parent := missiontools.ParentSession{
+		ID: "parent", Cwd: t.TempDir(), Agents: func(context.Context) ([]missiontools.MissionAgent, error) { return agents, nil },
+	}
+	ctx := missiontools.WithParentSession(t.Context(), parent)
+	schemas, err := tools.GetToolsForToolsByName(ctx, missiontools.ToolsProviderName)
+	require.NoError(t, err)
+	require.Len(t, schemas, 1)
+	start := schemas[0].Function
+	require.Contains(t, start.Description, "editor — Apply code changes.")
+	require.Contains(t, start.Description, "- runner")
+	params := start.Parameters.(map[string]any)
+	agent := params["properties"].(map[string]any)["agent"].(map[string]any)
+	require.Equal(t, []string{"editor", "runner"}, agent["enum"])
+
+	input := map[string]any{"intent": "update the parser", "agent": "editor"}
+	_, _, err = tools.Exec(ctx, time.Now(), input, false, startCall())
+	require.NoError(t, err)
+	require.Equal(t, "editor", spawner.spec.AgentName)
+	require.Equal(t, "default", spawner.spec.HITLPolicyName)
+	require.Equal(t, "parent", spawner.spec.ParentSessionID)
+	require.Equal(t, parent.Cwd, spawner.spec.Cwd)
+
+	// A choice removed since discovery must not start a child.
+	agents = agents[1:]
+	_, _, err = tools.Exec(ctx, time.Now(), input, false, startCall())
+	require.ErrorContains(t, err, "editor")
+	require.Equal(t, 1, spawner.calls)
+	delete(input, "agent")
+	_, _, err = tools.Exec(ctx, time.Now(), input, false, startCall())
+	require.NoError(t, err)
+	require.Equal(t, "runner", spawner.spec.AgentName)
+	agents = nil
+	schemas, err = tools.GetToolsForToolsByName(missiontools.WithParentSession(t.Context(), parent), missiontools.ToolsProviderName)
+	require.NoError(t, err)
+	require.Empty(t, schemas)
 }
 
 func TestUnit_MissionStartRefusesPreCanceledContext(t *testing.T) {

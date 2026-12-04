@@ -11,7 +11,6 @@ import (
 	"github.com/contenox/runtime/libtracker"
 	"github.com/contenox/runtime/runtime/agentservice"
 	"github.com/contenox/runtime/runtime/hitlservice"
-	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/nativeturn"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
@@ -244,12 +243,7 @@ func (d *nativeDriver) runNativeTurn(turnCtx context.Context, sid libacp.Session
 	if policyName != "" {
 		turnCtx = hitlservice.WithPolicyName(turnCtx, policyName)
 	}
-	if sess.MissionID != "" {
-		turnCtx = missiontools.WithMissionID(turnCtx, sess.MissionID)
-	}
-	if sess.FiredMissions && sess.InternalSessionID != "" {
-		turnCtx = missiontools.WithParentSessionID(turnCtx, sess.InternalSessionID)
-	}
+	turnCtx = t.missionContext(turnCtx, sess)
 
 	translator := newNativeEventTranslator(emit, sess.effectiveTokenLimit)
 	translator.recordContext = func(ctx context.Context, ev taskengine.TaskEvent) { t.recordContextEvent(ctx, sess, ev) }

@@ -131,9 +131,9 @@ func ToolKindFor(toolsName, toolName string) libacp.ToolKind {
 			return libacp.ToolKindFetch
 		case "snapshot", "screenshot", "tab_audio":
 			return libacp.ToolKindRead
-		case "click":
+		case "click", "press_key":
 			return libacp.ToolKindExecute
-		case "type_text":
+		case "type_text", "fill", "select_option":
 			return libacp.ToolKindEdit
 		}
 	case "local_shell":

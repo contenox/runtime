@@ -183,7 +183,7 @@ func registerProductRoutes(ctx context.Context, mux *http.ServeMux, config *Conf
 	stateSvc := stateservice.New(deps.State, deps.DB, deps.WorkspaceID)
 
 	agentSvc := agentregistryservice.New(deps.DB)
-	agentregistryapi.AddAgentRegistryRoutes(mux, agentSvc)
+	agentregistryapi.AddAgentRegistryRoutes(mux, agentSvc, store)
 	agentregistryapi.AddAgentPresetRoutes(mux, agentSvc, deps.ContenoxDir)
 	if home, err := os.UserHomeDir(); err == nil && deps.ContenoxDir != "" {
 		externalagentsapi.AddRoutes(mux, externalagents.New(externalagents.Deps{

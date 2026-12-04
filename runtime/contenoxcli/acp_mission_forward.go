@@ -11,6 +11,8 @@ import (
 
 	"github.com/contenox/runtime/runtime/acpsvc"
 	"github.com/contenox/runtime/runtime/fleetservice"
+	"github.com/contenox/runtime/runtime/missionservice"
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 )
 
@@ -50,6 +52,7 @@ func (f *missionForwarder) forwardConfig() *acpsvc.MissionForwardConfig {
 	return &acpsvc.MissionForwardConfig{
 		Reachable: f.Reachable,
 		TargetURL: f.TargetURL,
+		Agents:    f.missionAgents,
 	}
 }
 
@@ -108,16 +111,29 @@ func (f *missionForwarder) TargetURL() string {
 }
 
 func (f *missionForwarder) Dispatch(ctx context.Context, req fleetservice.DispatchRequest) (fleetservice.DispatchResult, error) {
-	baseURL, token := f.discover(ctx)
-	return f.clientAt(baseURL, token).dispatchMission(ctx, req)
+	return f.client(ctx).dispatchMission(ctx, req)
 }
 
 func (f *missionForwarder) GetByName(ctx context.Context, name string) (*runtimetypes.Agent, error) {
-	baseURL, token := f.discover(ctx)
-	return f.clientAt(baseURL, token).getAgentByName(ctx, name)
+	return f.client(ctx).getAgentByName(ctx, name)
 }
 
-func (f *missionForwarder) clientAt(baseURL, token string) *serveClient {
+func (f *missionForwarder) missionAgents(ctx context.Context, workspaceID string) ([]missiontools.MissionAgent, error) {
+	var agents []missiontools.MissionAgent
+	err := f.client(ctx).get(ctx, "/agents/mission-catalog?workspaceId="+url.QueryEscape(workspaceID), &agents)
+	return agents, err
+}
+
+func (f *missionForwarder) Get(ctx context.Context, id string) (*missionservice.Mission, error) {
+	return f.client(ctx).getMission(ctx, id)
+}
+
+func (f *missionForwarder) ListReports(ctx context.Context, id string, limit int) ([]*missionservice.Report, error) {
+	return f.client(ctx).listMissionReports(ctx, id, limit)
+}
+
+func (f *missionForwarder) client(ctx context.Context) *serveClient {
+	baseURL, token := f.discover(ctx)
 	return &serveClient{
 		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		token:   strings.TrimSpace(token),

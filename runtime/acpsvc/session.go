@@ -127,6 +127,7 @@ func (t *Transport) LoadSession(ctx context.Context, req libacp.LoadSessionReque
 	}
 
 	entry := &sessionEntry{
+		MissionID:         t.readSessionMission(ctx, store, req.SessionID),
 		WorkspaceID:       workspaceID,
 		Cwd:               sessionCwd,
 		InternalSessionID: contenoxSessionID,
@@ -144,7 +145,6 @@ func (t *Transport) LoadSession(ctx context.Context, req libacp.LoadSessionReque
 	t.persistSessionCwd(ctx, store, req.SessionID, sessionCwd)
 	t.restoreSessionModel(ctx, store, req.SessionID, entry)
 	t.markExternalIfPersisted(ctx, store, req.SessionID, entry)
-	entry.FiredMissions = t.readSessionFiredMission(ctx, store, req.SessionID)
 
 	t.clearToolCallState(req.SessionID)
 	t.subscribeTerminal(req.SessionID, contenoxSessionID)
@@ -636,6 +636,7 @@ func (t *Transport) ResumeSession(ctx context.Context, req libacp.ResumeSessionR
 	}
 
 	entry := &sessionEntry{
+		MissionID:         t.readSessionMission(ctx, store, req.SessionID),
 		WorkspaceID:       workspaceID,
 		Cwd:               sessionCwd,
 		InternalSessionID: contenoxSessionID,

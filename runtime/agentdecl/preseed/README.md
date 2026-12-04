@@ -49,6 +49,12 @@ dispatch it as one, and `contenox-runtime mission fire` fires it by name. `resea
 is the worked example — it plans, reports, and finishes with a verdict, which is
 what a subagent has instead of a reply you can read.
 
+In a fleet-backed chat, `mission_start` lists the enabled mission agents for
+the current workspace and their declaration descriptions. Pass an `agent`
+name to choose one for a single call, or omit it to use the configured
+default. For example, `{"agent":"reviewer","intent":"Review the staged diff and report correctness issues."}`
+selects the reviewer for that mission.
+
 A subagent runs unattended, so two things it never needs as a chat agent become
 load-bearing:
 

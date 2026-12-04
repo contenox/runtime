@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,11 +15,17 @@ import (
 
 const ToolNameStartMission = "mission_start"
 
+type MissionAgent struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
 type SubagentSpec struct {
 	AgentName       string
 	Intent          string
 	HITLPolicyName  string
 	ParentSessionID string
+	Cwd             string
 }
 
 type SubagentHandle struct {
@@ -64,16 +71,29 @@ func (p *provider) canSpawn() bool {
 	return p.spawner != nil && p.watcher != nil
 }
 
-func startMissionToolSchema() taskengine.Tool {
+func startMissionToolSchema(agents []MissionAgent) taskengine.Tool {
+	description := "Run one self-contained unit of work as a subagent. It receives only your intent. " +
+		"Wait for its status, reports or a pending question before starting the next step."
+	agentParam := map[string]any{"type": "string", "description": "Choose a mission agent by name. Omit to use the configured default."}
+	if len(agents) > 0 {
+		var details strings.Builder
+		details.WriteString("\nAvailable mission agents:")
+		names := make([]string, 0, len(agents))
+		for _, agent := range agents {
+			names = append(names, agent.Name)
+			fmt.Fprintf(&details, "\n- %s", agent.Name)
+			if summary := strings.Join(strings.Fields(agent.Description), " "); summary != "" {
+				fmt.Fprintf(&details, " — %s", summary)
+			}
+		}
+		description += details.String()
+		agentParam["enum"] = names
+	}
 	return taskengine.Tool{
 		Type: "function",
 		Function: taskengine.FunctionTool{
-			Name: ToolNameStartMission,
-			Description: "Run one unit of work as a SUBAGENT and wait for it to finish. " +
-				"The subagent is a fresh agent with its own context: it does not see this conversation, so `intent` must be a complete, self-contained instruction - what to do, where, and what counts as done. " +
-				"Use it to execute a step of your plan, or any piece of work worth isolating. " +
-				"It returns the subagent's status and reports, or a pending question for you to answer. " +
-				"This waits until the subagent finishes or needs attention; read its result before starting the next step.",
+			Name:        ToolNameStartMission,
+			Description: description,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -81,10 +101,7 @@ func startMissionToolSchema() taskengine.Tool {
 						"type":        "string",
 						"description": "The complete, self-contained instruction for the subagent. It has none of your context - state the goal, the paths, and what a finished result looks like.",
 					},
-					"agent": map[string]any{
-						"type":        "string",
-						"description": "Which declared agent to run it as. Omit to use the configured default subagent.",
-					},
+					"agent": agentParam,
 					"policy": map[string]any{
 						"type":        "string",
 						"description": "The envelope (HITL policy) bounding it. Omit to use the configured default.",
@@ -96,7 +113,7 @@ func startMissionToolSchema() taskengine.Tool {
 	}
 }
 
-func (p *provider) execStartMission(ctx context.Context, parentSessionID string, input any, call *taskengine.ToolsCall) (any, taskengine.DataType, error) {
+func (p *provider) execStartMission(ctx context.Context, parent ParentSession, input any, call *taskengine.ToolsCall) (any, taskengine.DataType, error) {
 	if !p.canSpawn() {
 		return nil, taskengine.DataTypeAny, fmt.Errorf("missiontools: starting a subagent is not wired in this process")
 	}
@@ -126,12 +143,22 @@ func (p *provider) execStartMission(ctx context.Context, parentSessionID string,
 	if err := ctx.Err(); err != nil {
 		return nil, taskengine.DataTypeAny, fmt.Errorf("missiontools: start subagent: %w", err)
 	}
+	if parent.Agents != nil {
+		agents, err := parent.Agents(ctx)
+		if err != nil {
+			return nil, taskengine.DataTypeAny, fmt.Errorf("list mission agents: %w", err)
+		}
+		if !slices.ContainsFunc(agents, func(a MissionAgent) bool { return a.Name == agentName }) {
+			return nil, taskengine.DataTypeAny, fmt.Errorf("mission agent %q is unavailable in this workspace", agentName)
+		}
+	}
 
 	handle, err := p.spawner.Spawn(ctx, SubagentSpec{
 		AgentName:       agentName,
 		Intent:          intent,
 		HITLPolicyName:  policyName,
-		ParentSessionID: parentSessionID,
+		ParentSessionID: parent.ID,
+		Cwd:             parent.Cwd,
 	})
 	if err != nil {
 		return nil, taskengine.DataTypeAny, fmt.Errorf("missiontools: start subagent: %w", err)

@@ -109,7 +109,7 @@ func (f fleetSpawner) Spawn(ctx context.Context, spec missiontools.SubagentSpec)
 		return missiontools.SubagentHandle{}, fmt.Errorf("the fleet is not running in this process")
 	}
 	res, err := fleet.Dispatch(ctx, fleetservice.DispatchRequest{
-		AgentName: spec.AgentName, Intent: spec.Intent, HITLPolicyName: spec.HITLPolicyName, ParentSessionID: spec.ParentSessionID,
+		AgentName: spec.AgentName, Intent: spec.Intent, HITLPolicyName: spec.HITLPolicyName, ParentSessionID: spec.ParentSessionID, Cwd: spec.Cwd,
 	})
 	if err != nil {
 		return missiontools.SubagentHandle{}, err

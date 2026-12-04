@@ -351,13 +351,16 @@ when_value = "**/{id_rsa,id_dsa,id_ecdsa,id_ed25519}*"
 
 [envelopes.browser_research]
 extends = "read_only"
-description = "Research websites in the desktop Browser. Allow navigation, clicks and typing while keeping the workspace read-only."
+description = "Use the desktop Browser to navigate websites, complete forms and operate page controls while keeping the workspace read-only."
 default_action = "deny"
 
 [envelopes.browser_research.tools]
 "@desktop-browser.navigate" = "allow"
 "@desktop-browser.click" = "allow"
 "@desktop-browser.type_text" = "allow"
+"@desktop-browser.fill" = "allow"
+"@desktop-browser.select_option" = "allow"
+"@desktop-browser.press_key" = "allow"
 "@client-mcp.*" = "deny"
 "webtools.*" = "deny"
 

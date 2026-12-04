@@ -22,6 +22,7 @@ import (
 	"github.com/contenox/runtime/runtime/inferencesetup"
 	"github.com/contenox/runtime/runtime/internal/clikv"
 	"github.com/contenox/runtime/runtime/locale"
+	"github.com/contenox/runtime/runtime/missiontools"
 	"github.com/contenox/runtime/runtime/nativeturn"
 	"github.com/contenox/runtime/runtime/runtimestate"
 	"github.com/contenox/runtime/runtime/runtimetypes"
@@ -102,6 +103,7 @@ const defaultsTTL = 2 * time.Second
 type MissionForwardConfig struct {
 	Reachable func() bool
 	TargetURL func() string
+	Agents    func(context.Context, string) ([]missiontools.MissionAgent, error)
 }
 
 type EnvSetupSpec struct {
@@ -125,8 +127,6 @@ type sessionEntry struct {
 	LastPrompt          string
 
 	MissionID string
-
-	FiredMissions bool
 
 	driver sessionDriver
 }

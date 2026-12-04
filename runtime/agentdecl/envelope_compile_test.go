@@ -134,7 +134,8 @@ func TestUnit_Envelopes_DesktopBrowser(t *testing.T) {
 			svc := envelopeEvaluator(t, cfg, tc.profile)
 			for tool, want := range map[string]hitlservice.Action{
 				"snapshot": tc.read, "screenshot": tc.read, "navigate": tc.interact,
-				"click": tc.interact, "type_text": tc.interact, "tab_audio": tc.audio,
+				"click": tc.interact, "type_text": tc.interact, "fill": tc.interact,
+				"select_option": tc.interact, "press_key": tc.interact, "tab_audio": tc.audio,
 			} {
 				result, err := svc.Evaluate(ctx, "browser", tool, nil)
 				require.NoError(t, err)

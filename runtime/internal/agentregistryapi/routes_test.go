@@ -24,7 +24,7 @@ func setupAgentRegistryAPI(t *testing.T) (context.Context, agentregistryservice.
 	svc := agentregistryservice.New(db)
 
 	mux := http.NewServeMux()
-	AddAgentRegistryRoutes(mux, svc)
+	AddAgentRegistryRoutes(mux, svc, runtimetypes.New(db.WithoutTransaction()))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return ctx, svc, srv
