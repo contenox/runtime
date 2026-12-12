@@ -175,6 +175,11 @@ func (wh *workspaceHandler) replacePreview(w http.ResponseWriter, r *http.Reques
 		_ = apiframework.Error(w, r, err, apiframework.CreateOperation)
 		return
 	}
+	// A text lookup never issues an apply token or retains a replacement plan.
+	if q.ReadOnly {
+		_ = apiframework.Encode(w, r, http.StatusOK, plan)
+		return
+	}
 	id, expires := wh.replaces.put(resolved, plan)
 	_ = apiframework.Encode(w, r, http.StatusOK, replacePreviewResponse{ID: id, ExpiresAt: expires, Plan: plan})
 }

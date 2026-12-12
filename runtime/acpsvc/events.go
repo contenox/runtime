@@ -299,6 +299,8 @@ func summarizeToolCallArgs(toolName string, args map[string]any) string {
 				summary = p
 			}
 		}
+	case "workspace_search", "native-workspace_workspace_search":
+		summary = asString("question")
 	case "sed":
 		if path := asString("path"); path != "" {
 			if pat := asString("pattern"); pat != "" {
@@ -342,6 +344,8 @@ func toolKindFor(toolName string) libacp.ToolKind {
 		return kind
 	}
 	switch {
+	case base == "workspace_search" || base == "native-workspace_workspace_search":
+		return libacp.ToolKindSearch
 	case strings.HasPrefix(base, "read"), strings.HasPrefix(base, "stat"), strings.HasPrefix(base, "list"), strings.HasPrefix(base, "grep"):
 		return libacp.ToolKindRead
 	case strings.HasPrefix(base, "write"), base == "sed":

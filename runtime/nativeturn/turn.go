@@ -38,8 +38,9 @@ type turnSession struct {
 	startedAt time.Time
 	deadline  time.Time
 
-	turnCtx context.Context
-	cancel  context.CancelFunc
+	turnCtx  context.Context
+	cancel   context.CancelFunc
+	stopTurn context.CancelCauseFunc
 
 	done   chan struct{}
 	result Result
@@ -166,6 +167,11 @@ func (ts *turnSession) run(fn TurnFunc) {
 	if viewers == 0 {
 		ts.teardown()
 	}
+}
+
+func (ts *turnSession) stop() {
+	ts.stopTurn(ErrStopped)
+	ts.teardown()
 }
 
 func (ts *turnSession) teardown() {

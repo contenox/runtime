@@ -14,6 +14,7 @@ type toolRef struct{ tools, tool string }
 
 var axisTools = map[string][]toolRef{
 	AxisFilesRead: {
+		{"native-workspace", "workspace_search"},
 		{localtools.LocalFSToolsName, "read_file"},
 		{localtools.LocalFSToolsName, "read_file_range"},
 		{localtools.LocalFSToolsName, "read_image"},

@@ -66,7 +66,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err)
 		return
 	}
-	if req.Action != "use" && req.Action != "download" && req.Action != "use-media" {
+	if req.Action != "use" && req.Action != "download" && req.Action != "use-media" && req.Action != "use-embedding" && req.Action != "use-autocomplete" {
 		fail(w, 400, errors.New("Unknown model action."))
 		return
 	}
@@ -87,6 +87,14 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := models[idx]
+	if req.Action == "use-autocomplete" && !m.Completion {
+		fail(w, 422, errors.New("Choose a local model that supports autocomplete."))
+		return
+	}
+	if req.Action == "use-embedding" && !m.Embedding {
+		fail(w, 400, errors.New("Choose a model that supports workspace search."))
+		return
+	}
 	if req.Action == "use-media" {
 		if m.MediaError != "" {
 			fail(w, 422, errors.New(m.MediaError))
@@ -160,12 +168,18 @@ func (h *handler) run(ctx context.Context, cancel context.CancelFunc, m model, a
 		} else if provider.DiscoveryError != "" {
 			return fmt.Errorf("Local model discovery: %s", provider.DiscoveryError)
 		}
-		if action == "use" || action == "use-media" {
+		if action != "download" {
 			if err := update("verify", 0, 0); err != nil {
 				return err
 			}
 			if action == "use-media" {
 				return h.useForMedia(ctx, m, provider.ID, target)
+			}
+			if action == "use-autocomplete" {
+				return h.assignAutocomplete(ctx, runtimestate.ConnectionSelector(provider.ID), m.Name, m.autocompleteRevision)
+			}
+			if action == "use-embedding" {
+				return h.assignSearch(ctx, runtimestate.ConnectionSelector(provider.ID), m.Name, m.embeddingRevision)
 			}
 			return h.useForChat(ctx, m, provider.ID)
 		}

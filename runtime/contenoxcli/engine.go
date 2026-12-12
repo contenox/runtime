@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/contenox/runtime/libdbexec"
 	"github.com/contenox/runtime/libtracker"
@@ -12,6 +13,7 @@ import (
 	"github.com/contenox/runtime/runtime/hitlservice"
 	"github.com/contenox/runtime/runtime/internal/setupcheck"
 	"github.com/contenox/runtime/runtime/localtools"
+	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
 	"github.com/contenox/runtime/runtime/vfs"
 )
@@ -53,6 +55,18 @@ func BuildEngine(ctx context.Context, db libdbexec.DBManager, opts chatOpts) (*E
 			opts.EffectiveLocalExecAllowedDir, localtools.GitToolsName, nil,
 			agentGitIdentity(db),
 		),
+	}
+	search := registerWorkspaceSearch(tools, db, opts.EffectiveDB, func(context.Context) (string, error) {
+		if opts.EffectiveLocalExecAllowedDir != "" {
+			return opts.EffectiveLocalExecAllowedDir, nil
+		}
+		if opts.ContenoxDir != "" {
+			return filepath.Dir(opts.ContenoxDir), nil
+		}
+		return os.Getwd()
+	}, func() *enginesvc.Engine { return engine })
+	if opts.EffectiveHITL {
+		search.policy = hitlservice.NewWithDefaultPolicy(hitlPolicySource(opts.ContenoxDir), runtimetypes.LocalTenantID, runtimetypes.New(db.WithoutTransaction()), tracker, "")
 	}
 	if opts.EffectiveEnableLocalExec {
 		gate := localtools.GateRequireAllowlist
@@ -105,6 +119,8 @@ func BuildEngine(ctx context.Context, db libdbexec.DBManager, opts chatOpts) (*E
 		return nil, err
 	}
 	reportChange("phase", "enginesvc_built")
+	stop := engine.Stop
+	engine.Stop = func() { stop(); search.close() }
 	return engine, nil
 }
 

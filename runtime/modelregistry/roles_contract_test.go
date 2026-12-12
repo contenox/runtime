@@ -69,3 +69,33 @@ func TestUnit_NativeFIMDoesNotQualifyForAnInstructedCompletionChain(t *testing.T
 		t.Fatal("native FIM was confused with instructed completion")
 	}
 }
+
+func TestCuratedHardwareRecommendationsAtRoleBudget(t *testing.T) {
+	catalog, err := modelregistry.NewCurated().List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ role, backend, name string }{
+		{"embedding", "llama", "qwen3-embedding-0.6b"},
+		{"embedding", "openvino", "bge-base-en-v1.5-int8-ov"},
+		{"autocomplete", "llama", "qwen2.5-coder-0.5b-fim"},
+	} {
+		t.Run(tt.role+"/"+tt.backend, func(t *testing.T) {
+			entry, err := modelregistry.NewCurated().Resolve(t.Context(), tt.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			budget := entry.RoleMemoryBytes(tt.role, "f16")
+			if budget <= entry.SizeBytes {
+				t.Fatalf("role budget %d leaves no runtime headroom", budget)
+			}
+			selected, err := modelregistry.SelectRole(catalog, tt.role, "", tt.backend, budget, "f16")
+			if err != nil || selected.Name != tt.name {
+				t.Fatalf("selected %q, want %q: %v", selected.Name, tt.name, err)
+			}
+			if _, err := modelregistry.SelectRole(catalog, tt.role, "", tt.backend, budget-1, "f16"); !errors.Is(err, modelregistry.ErrNoAutoModel) {
+				t.Fatalf("under-budget selection: %v", err)
+			}
+		})
+	}
+}

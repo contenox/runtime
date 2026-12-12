@@ -18,6 +18,7 @@ import (
 	"github.com/contenox/runtime/runtime/project"
 	"github.com/contenox/runtime/runtime/runtimestate"
 	"github.com/contenox/runtime/runtime/runtimetypes"
+	"github.com/contenox/runtime/runtime/workspaceindex"
 )
 
 //go:embed chain-compact.json
@@ -166,6 +167,9 @@ func RunInit(out, errOut io.Writer, force, update bool, provider string, conteno
 	}
 	if err := os.MkdirAll(contenoxDir, 0750); err != nil {
 		return fmt.Errorf("failed to create .contenox directory: %w", err)
+	}
+	if err := workspaceindex.SeedIndexRules(filepath.Dir(filepath.Clean(contenoxDir))); err != nil {
+		return err
 	}
 	marker, err := project.EnsureInContenoxDir(contenoxDir, projectName)
 	if err != nil {

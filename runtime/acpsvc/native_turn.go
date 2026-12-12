@@ -227,6 +227,9 @@ func (d *nativeDriver) runNativeTurn(turnCtx context.Context, sid libacp.Session
 	t := d.t
 
 	turnCtx = libtracker.WithNewRequestID(turnCtx)
+	// Keep a model revising a draft from repeatedly spending tokens on the
+	// same formatting problem. A fresh request starts a new preview budget.
+	turnCtx = taskengine.WithToolCallLimit(turnCtx, "browser.render_markdown", 4)
 	reqID, _ := turnCtx.Value(libtracker.ContextKeyRequestID).(string)
 
 	reportErr, reportChange, end := t.tracker().Start(turnCtx, "prompt", "acp_session",

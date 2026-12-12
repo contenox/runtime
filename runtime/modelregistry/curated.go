@@ -93,6 +93,9 @@ func ValidateDescriptor(name string, descriptor ModelDescriptor) error {
 		}
 	}
 	if descriptor.Embedding.Pooling != "" || descriptor.Embedding.Dimension > 0 || descriptor.Embedding.ContextTokens > 0 {
+		if n := descriptor.EmbeddingResidentBytes; n != 0 && (n < descriptor.SizeBytes || descriptor.AutoContextLimit < descriptor.Embedding.ContextTokens) {
+			return fmt.Errorf("model %s has an incomplete embedding memory budget", name)
+		}
 		if err := validateEmbeddingProfile(name, descriptor.Embedding); err != nil {
 			return err
 		}

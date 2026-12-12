@@ -6,19 +6,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/contenox/runtime/runtime/runtimetypes"
+	"github.com/contenox/runtime/runtime/searchtool"
 	"github.com/stretchr/testify/require"
 )
 
 var realTools = map[string]bool{
-	"local_fs":        true,
-	"local_shell":     true,
-	"read_file":       true,
-	"read_file_range": true,
-	"read_image":      true,
-	"generate_image":  true,
-	"generate_video":  true,
-	"write_file":      true,
-	"edit_file":       true,
+	"render_markdown":               true,
+	runtimetypes.DesktopPreviewTool: true,
+	searchtool.ToolSearch:           true,
+	"local_fs":                      true,
+	"local_shell":                   true,
+	"read_file":                     true,
+	"read_file_range":               true,
+	"read_image":                    true,
+	"generate_image":                true,
+	"generate_video":                true,
+	"write_file":                    true,
+	"edit_file":                     true,
 
 	"list_dir":    true,
 	"find_files":  true,
@@ -57,17 +62,18 @@ var promptProse = map[string]bool{
 var toolShapedToken = regexp.MustCompile(`\b[a-z]+(?:_[a-z]+)+\b`)
 
 var servedToolsets = map[string]bool{
-	"browser":     true, // Served by the desktop Browser connector when installed.
-	"local_fs":    true,
-	"local_shell": true,
-	"native-git":  true,
-	"native-web":  true,
-	"native-jq":   true,
-	"native-go":   true,
-	"native-goja": true,
-	"native-ssh":  true,
-	"native-echo": true,
-	"mission":     true,
+	searchtool.ToolsProviderName: true,
+	"browser":                    true, // Served by the desktop Browser connector when installed.
+	"local_fs":                   true,
+	"local_shell":                true,
+	"native-git":                 true,
+	"native-web":                 true,
+	"native-jq":                  true,
+	"native-go":                  true,
+	"native-goja":                true,
+	"native-ssh":                 true,
+	"native-echo":                true,
+	"mission":                    true,
 }
 
 func preseedDeclarations(t *testing.T) map[string]string {

@@ -167,6 +167,15 @@ func (p *PersistentRepo) execMCPTools(
 	}
 	if approved := runtimetypes.DesktopBrowserFromContext(ctx); approved != nil && approved.Name == srv.Name {
 		req.DesktopBrowser = approved.DesktopBrowserKey()
+		if toolName == runtimetypes.DesktopPreviewTool {
+			// The browser helper sees the public chat ID. Resolve it from the
+			// current turn, never from model-supplied tool arguments.
+			err := p.dbInstance.WithoutTransaction().QueryRowContext(ctx,
+				"SELECT name FROM message_indices WHERE id = $1 AND identity = 'acp-client'", sessionID).Scan(&req.PreviewSession)
+			if err != nil || req.PreviewSession == "" {
+				return nil, taskengine.DataTypeAny, errors.New("open a desktop chat with a document preview to use preview_screenshot")
+			}
+		}
 	}
 	reqPayload, err := json.Marshal(req)
 	if err != nil {

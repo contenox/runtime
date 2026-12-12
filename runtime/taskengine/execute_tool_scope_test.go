@@ -40,6 +40,11 @@ func (s *scopedExecToolsRepo) GetToolsForToolsByName(_ context.Context, name str
 
 func runExecuteToolScope(t *testing.T, cfg *taskengine.LLMExecutionConfig, toolName string) (taskengine.ChatHistory, string, *scopedExecToolsRepo) {
 	t.Helper()
+	return runExecuteToolScopeContext(t, context.Background(), cfg, toolName)
+}
+
+func runExecuteToolScopeContext(t *testing.T, ctx context.Context, cfg *taskengine.LLMExecutionConfig, toolName string) (taskengine.ChatHistory, string, *scopedExecToolsRepo) {
+	t.Helper()
 
 	repo := &scopedExecToolsRepo{supported: []string{"local_fs", "local_shell"}}
 	exec, err := taskengine.NewExec(context.Background(), &mockModelRepo{}, repo, libtracker.NoopTracker{})
@@ -73,7 +78,7 @@ func runExecuteToolScope(t *testing.T, cfg *taskengine.LLMExecutionConfig, toolN
 	}}}
 
 	out, dt, transition, err := exec.TaskExec(
-		context.Background(), time.Now().UTC(), 4000,
+		ctx, time.Now().UTC(), 4000,
 		chainCtx,
 		&taskengine.TaskDefinition{ID: "exec", Handler: taskengine.HandleExecuteToolCalls, ExecuteConfig: cfg},
 		history,
@@ -84,6 +89,20 @@ func runExecuteToolScope(t *testing.T, cfg *taskengine.LLMExecutionConfig, toolN
 	hist, ok := out.(taskengine.ChatHistory)
 	require.True(t, ok)
 	return hist, transition, repo
+}
+
+func TestUnit_ExecuteToolCalls_TurnLimitHidesQualifiedAndLeafNames(t *testing.T) {
+	cfg := &taskengine.LLMExecutionConfig{Tools: []string{"local_fs"}}
+	ctx := taskengine.WithToolCallLimit(context.Background(), "local_fs.read_file", 1)
+	_, _, first := runExecuteToolScopeContext(t, ctx, cfg, "read_file")
+	require.Len(t, first.calls, 1)
+	require.Contains(t, taskengine.RuntimeHiddenTools(ctx), "local_fs.read_file")
+	for _, name := range []string{"read_file", "local_fs.read_file"} {
+		_, _, again := runExecuteToolScopeContext(t, ctx, cfg, name)
+		require.Empty(t, again.calls)
+	}
+	_, _, other := runExecuteToolScopeContext(t, ctx, cfg, "local_fs.write_file")
+	require.Len(t, other.calls, 1)
 }
 
 func TestUnit_ExecuteToolCalls_ExplicitToolsScope_AllowsProvider(t *testing.T) {

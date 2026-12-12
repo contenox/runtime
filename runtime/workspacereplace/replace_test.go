@@ -107,6 +107,21 @@ func TestUnit_Replace_RegexGroupsWholeWordAndLineBreaks(t *testing.T) {
 	require.Empty(t, empty.Files, "empty matches are not replacements")
 }
 
+func TestUnit_FindDoesNotBuildReplacementContent(t *testing.T) {
+	root := tree(t, map[string]string{"review.md": "one 🌿\r\ntwo\r\nthree\r\n"})
+	q := workspacereplace.Query{ReadOnly: true, Pattern: "🌿\\r?\\ntwo", Regex: true, Replacement: "ignored"}
+	plan := build(t, root, q)
+	require.Equal(t, 1, plan.TotalMatches)
+	require.Len(t, plan.Files, 1)
+	file := plan.Files[0]
+	require.Nil(t, file.Content)
+	require.Len(t, file.Hunks, 1)
+	hunk := file.Hunks[0]
+	require.Nil(t, hunk.After)
+	require.Equal(t, []string{"one 🌿", "two"}, hunk.Before)
+	require.Equal(t, []workspacereplace.MatchRange{{Start: 4, End: 10}}, hunk.Ranges)
+}
+
 func TestUnit_Replace_StopsAtTheMatchLimitOnAFileBoundary(t *testing.T) {
 	root := tree(t, map[string]string{"a.txt": "x x x\n", "b.txt": "x x\n", "c.txt": "x\n"})
 	lim := workspacereplace.DefaultLimits()

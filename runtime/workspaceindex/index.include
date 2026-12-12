@@ -1,0 +1,29 @@
+# Files to index for workspace search. One path pattern per line.
+# A name or *.extension matches at any depth. Use / for workspace-relative paths.
+# Use ** to span directories. A later !pattern excludes matching paths.
+# Add *.go or src/** to include code. A single * includes all readable text files.
+# An empty file selects nothing. Git ignores and workspace read permissions always apply.
+*.md
+*.markdown
+*.mdx
+*.txt
+*.rst
+*.adoc
+*.asciidoc
+*.org
+*.tex
+README
+LICENSE
+CHANGELOG
+
+# Skip hidden and generated directories by default.
+!.*
+!node_modules/
+!vendor/
+!build/
+!dist/
+!out/
+!target/
+!coverage/
+!venv/
+!__pycache__/

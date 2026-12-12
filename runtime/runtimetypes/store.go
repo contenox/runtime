@@ -128,6 +128,23 @@ type RemoteTools struct {
 }
 
 type Store interface {
+	CreateWorkspaceIndexConfig(ctx context.Context, cfg *WorkspaceIndexConfig) error
+	// StageWorkspaceIndexConfig creates a generation that queries cannot use until activation.
+	StageWorkspaceIndexConfig(ctx context.Context, cfg *WorkspaceIndexConfig) error
+	// ActivateWorkspaceIndexConfig publishes a complete generation only if previousID is still active.
+	ActivateWorkspaceIndexConfig(ctx context.Context, id, previousID string) error
+	GetWorkspaceIndexConfig(ctx context.Context, id string) (*WorkspaceIndexConfig, error)
+	GetActiveWorkspaceIndexConfig(ctx context.Context, workspaceID string) (*WorkspaceIndexConfig, error)
+	ListWorkspaceIndexConfigs(ctx context.Context, workspaceID string, createdAtCursor *time.Time, limit int) ([]*WorkspaceIndexConfig, error)
+	DeleteWorkspaceIndexConfig(ctx context.Context, id string) error
+
+	AppendWorkspaceChunks(ctx context.Context, chunks ...*WorkspaceChunk) error
+	ListWorkspaceIndexedFiles(ctx context.Context, configID string) ([]WorkspaceIndexedFile, error)
+	DeleteWorkspaceChunksForPaths(ctx context.Context, configID string, paths ...string) error
+	DeleteWorkspaceChunksForConfig(ctx context.Context, configID string) error
+	SearchWorkspaceChunks(ctx context.Context, configID string, match string, limit int) ([]*WorkspaceChunk, error)
+	ScanWorkspaceChunks(ctx context.Context, configID string, limit int, afterID ...string) ([]*WorkspaceChunk, error)
+	CountWorkspaceChunks(ctx context.Context, configID string) (int64, error)
 	CreateBackend(ctx context.Context, backend *Backend) error
 	CountBackendsByTypeAndURL(ctx context.Context, typ, baseURL, excludeID string) (int, error)
 	GetBackend(ctx context.Context, id string) (*Backend, error)
@@ -238,10 +255,19 @@ type Store interface {
 }
 
 //go:embed schema.sql
-var Schema string
+var profileSchema string
 
 //go:embed schema_sqlite.sql
-var SchemaSQLite string
+var profileSchemaSQLite string
+
+//go:embed workspaceindex_postgres.sql
+var IndexSchema string
+
+//go:embed workspaceindex_sqlite.sql
+var IndexSchemaSQLite string
+
+var Schema = profileSchema + "\n" + IndexSchema
+var SchemaSQLite = profileSchemaSQLite + "\n" + IndexSchemaSQLite
 
 type store struct {
 	libdb.Exec

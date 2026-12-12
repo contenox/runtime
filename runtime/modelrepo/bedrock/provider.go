@@ -21,6 +21,7 @@ type bedrockProvider struct {
 	contextLength   int
 	maxOutputTokens int
 	canChat         bool
+	canEmbed        bool
 	canPrompt       bool
 	canStream       bool
 	canThink        bool
@@ -45,6 +46,7 @@ func NewBedrockProvider(region, credBlob, modelName string, cap modelrepo.Capabi
 		contextLength:   cap.ContextLength,
 		maxOutputTokens: cap.MaxOutputTokens,
 		canChat:         cap.CanChat,
+		canEmbed:        cap.CanEmbed,
 		canPrompt:       cap.CanPrompt,
 		canStream:       cap.CanStream,
 		canThink:        cap.CanThink,
@@ -60,7 +62,7 @@ func (p *bedrockProvider) GetType() string         { return "bedrock" }
 func (p *bedrockProvider) GetContextLength() int   { return p.contextLength }
 func (p *bedrockProvider) GetMaxOutputTokens() int { return p.maxOutputTokens }
 func (p *bedrockProvider) CanChat() bool           { return p.canChat }
-func (p *bedrockProvider) CanEmbed() bool          { return false }
+func (p *bedrockProvider) CanEmbed() bool          { return p.canEmbed }
 func (p *bedrockProvider) CanStream() bool         { return p.canStream }
 func (p *bedrockProvider) CanPrompt() bool         { return p.canPrompt }
 func (p *bedrockProvider) CanThink() bool          { return p.canThink }
@@ -119,8 +121,15 @@ func (p *bedrockProvider) GetPromptConnection(ctx context.Context, _ string) (mo
 	return &bedrockPromptClient{c}, nil
 }
 
-func (p *bedrockProvider) GetEmbedConnection(_ context.Context, _ string) (modelrepo.LLMEmbedClient, error) {
-	return nil, fmt.Errorf("model %s (bedrock) does not support embeddings via Converse", p.model.name)
+func (p *bedrockProvider) GetEmbedConnection(ctx context.Context, _ string) (modelrepo.LLMEmbedClient, error) {
+	if !p.CanEmbed() {
+		return nil, fmt.Errorf("model %s does not support embeddings on Bedrock", p.model.name)
+	}
+	c, err := p.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return bedrockEmbedClient{c}, nil
 }
 
 var _ modelrepo.Provider = (*bedrockProvider)(nil)

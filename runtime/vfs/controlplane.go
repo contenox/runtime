@@ -79,6 +79,14 @@ func deniedResolved(resolvedAbs string) (string, bool) {
 	return "", false
 }
 
+// CheckResolvedControlPlane checks an already canonical absolute path.
+func CheckResolvedControlPlane(path string) error {
+	if denied, ok := deniedResolved(path); ok {
+		return controlPlaneError(path, denied)
+	}
+	return nil
+}
+
 func controlPlaneError(requested, deniedDir string) error {
 	return fmt.Errorf("%w: %s is inside the runtime's control plane (%s), which is never a workspace — the runtime never lets an agent reach its own governing config, database, or policies", ErrControlPlane, requested, deniedDir)
 }

@@ -93,14 +93,14 @@ func (p *catalogProvider) ListModels(ctx context.Context) ([]modelrepo.ObservedM
 		models = append(models, modelrepo.ObservedModel{
 			Name:             item.ID,
 			ContextLength:    item.ContextWindow,
-			CapabilityConfig: capabilityFor(item),
+			CapabilityConfig: capabilityFor(p.baseURL(), item),
 			Meta:             modelFacts(item),
 		})
 	}
 	return models, nil
 }
 
-func capabilityFor(item modelCard) modelrepo.CapabilityConfig {
+func capabilityFor(baseURL string, item modelCard) modelrepo.CapabilityConfig {
 	caps := modelrepo.CapabilityConfig{
 		Dialect:         dialectName,
 		ContextLength:   item.ContextWindow,
@@ -109,6 +109,13 @@ func capabilityFor(item modelCard) modelrepo.CapabilityConfig {
 		CanStream:       true,
 		CanVision:       slices.Contains(item.InputModalities, imageModality),
 		CanAudio:        slices.Contains(item.InputModalities, audioModality),
+	}
+	// These canonical models expose /beta/completions on DeepSeek's own service.
+	// Compatible endpoints must declare their own FIM contract.
+	// https://api-docs.deepseek.com/quick_start/pricing/
+	if (baseURL == defaultBaseURL || baseURL == defaultBaseURL+"/v1" || baseURL == defaultBaseURL+"/beta") &&
+		(item.ID == "deepseek-flash" || item.ID == "deepseek-v4-pro") {
+		caps.CanAutocomplete, caps.CompletionMode, caps.FIMFormat = true, "fim", "deepseek-fim"
 	}
 	if thinking := thinkingTypes(item); thinking != nil {
 		caps.CanThink = true

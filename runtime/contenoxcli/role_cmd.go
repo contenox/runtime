@@ -32,9 +32,18 @@ var roleOffCmd = &cobra.Command{
 	RunE:  runRoleOff,
 }
 
+var roleSetCmd = &cobra.Command{
+	Use:   "set <role> <provider> <model>",
+	Short: "Verify and assign a model to an inference role.",
+	Args:  cobra.ExactArgs(3),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return configureRole(cmd, args[0], true, &inferencesetup.Assignment{Role: args[0], Provider: args[1], Model: args[2]})
+	},
+}
+
 func init() {
 	reservedSubcommands["role"] = true
-	roleCmd.AddCommand(roleOnCmd, roleOffCmd)
+	roleCmd.AddCommand(roleOnCmd, roleOffCmd, roleSetCmd)
 	rootCmd.AddCommand(roleCmd)
 }
 
@@ -47,6 +56,10 @@ func runRoleOff(cmd *cobra.Command, args []string) error {
 }
 
 func runRoleEnabled(cmd *cobra.Command, role string, enabled bool) error {
+	return configureRole(cmd, role, enabled, nil)
+}
+
+func configureRole(cmd *cobra.Command, role string, enabled bool, assign *inferencesetup.Assignment) error {
 	ctx := cmd.Context()
 	db, _, err := openConfigDB(cmd)
 	if err != nil {
@@ -70,7 +83,12 @@ func runRoleEnabled(cmd *cobra.Command, role string, enabled bool) error {
 		return err
 	}
 	defer closeSetup()
-	if err := setup.SetRoleEnabled(ctx, role, enabled); err != nil {
+	if assign != nil {
+		_, err = setup.Assign(ctx, *assign, inferencesetup.SourceUser)
+	} else {
+		err = setup.SetRoleEnabled(ctx, role, enabled)
+	}
+	if err != nil {
 		return err
 	}
 	roles, err := setup.Roles(ctx)

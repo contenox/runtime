@@ -38,24 +38,8 @@ func completionContract(ctx context.Context, state *runtimestate.State, assignme
 			if mode != "" {
 				return "", "", errors.New("autocomplete route is ambiguous; name one connection")
 			}
-			switch candidate.CompletionMode {
-			case modelregistry.CompletionFIM:
-				if !candidate.CanAutocomplete {
-					return "", "", errors.New("selected connection cannot execute native FIM")
-				}
-				if _, err := modelcontract.ResolveFIM(candidate.FIMFormat); err != nil {
-					return "", "", err
-				}
-			case modelregistry.CompletionInstruct:
-				if !candidate.CanChat {
-					return "", "", errors.New("the instructed completion chain requires a chat-capable model")
-				}
-			case modelregistry.CompletionPrompt:
-				if !candidate.CanPrompt {
-					return "", "", errors.New("prompt completion requires a prompt-capable model")
-				}
-			default:
-				return "", "", &CompletionContractMissingError{Connection: assignment.Provider, Model: assignment.Model}
+			if err := availableModel(assignment.Provider, name, candidate).ValidateCompletion(); err != nil {
+				return "", "", err
 			}
 			mode, fimFormat = candidate.CompletionMode, candidate.FIMFormat
 		}
@@ -64,6 +48,30 @@ func completionContract(ctx context.Context, state *runtimestate.State, assignme
 		return "", "", errors.New("selected autocomplete connection and model are unavailable")
 	}
 	return mode, fimFormat, nil
+}
+
+// ValidateCompletion checks that the advertised operation can execute its declared mode.
+func (m AvailableModel) ValidateCompletion() error {
+	switch m.CompletionMode {
+	case modelregistry.CompletionFIM:
+		if !m.Autocomplete {
+			return errors.New("selected connection cannot execute native FIM")
+		}
+		if _, err := modelcontract.ResolveFIM(m.FIMFormat); err != nil {
+			return err
+		}
+	case modelregistry.CompletionInstruct:
+		if !m.Chat {
+			return errors.New("the instructed completion chain requires a chat-capable model")
+		}
+	case modelregistry.CompletionPrompt:
+		if !m.Prompt {
+			return errors.New("prompt completion requires a prompt-capable model")
+		}
+	default:
+		return &CompletionContractMissingError{Connection: m.Provider, Model: m.Name}
+	}
+	return nil
 }
 
 // NextEditContract resolves the selected connection's declared independent edit format.

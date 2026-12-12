@@ -116,8 +116,8 @@ func TestUnit_Envelopes_DesktopBrowser(t *testing.T) {
 	cfg := mustConfig(t)
 	ctx := runtimetypes.WithDesktopBrowser(t.Context(), &runtimetypes.MCPServer{Name: "browser"})
 	for _, tc := range []struct {
-		profile               string
-		read, interact, audio hitlservice.Action
+		profile                 string
+		read, interact, capture hitlservice.Action
 	}{
 		{"read_only", hitlservice.ActionAllow, hitlservice.ActionDeny, hitlservice.ActionDeny},
 		{"browser_research", hitlservice.ActionAllow, hitlservice.ActionAllow, hitlservice.ActionDeny},
@@ -133,9 +133,10 @@ func TestUnit_Envelopes_DesktopBrowser(t *testing.T) {
 		t.Run(tc.profile, func(t *testing.T) {
 			svc := envelopeEvaluator(t, cfg, tc.profile)
 			for tool, want := range map[string]hitlservice.Action{
-				"snapshot": tc.read, "screenshot": tc.read, "navigate": tc.interact,
-				"click": tc.interact, "type_text": tc.interact, "fill": tc.interact,
-				"select_option": tc.interact, "press_key": tc.interact, "tab_audio": tc.audio,
+				"snapshot": tc.read, "screenshot": tc.read, "render_markdown": tc.read, "navigate": tc.interact,
+				"preview_screenshot": tc.capture,
+				"click":              tc.interact, "type_text": tc.interact, "fill": tc.interact,
+				"select_option": tc.interact, "press_key": tc.interact, "tab_audio": tc.capture,
 			} {
 				result, err := svc.Evaluate(ctx, "browser", tool, nil)
 				require.NoError(t, err)

@@ -11,6 +11,7 @@ import (
 	"github.com/contenox/runtime/libtracker"
 	"github.com/contenox/runtime/runtime/agentservice"
 	"github.com/contenox/runtime/runtime/hitlservice"
+	"github.com/contenox/runtime/runtime/nativeturn"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
 	"github.com/contenox/runtime/runtime/turninput"
@@ -140,11 +141,11 @@ func (d *nativeDriver) Prompt(ctx context.Context, req libacp.PromptRequest, ses
 	promptCtx := libtracker.WithNewRequestID(ctx)
 	reqID, _ := promptCtx.Value(libtracker.ContextKeyRequestID).(string)
 
-	promptCtx, cancelPrompt := context.WithCancel(promptCtx)
-	promptReg := t.registerPromptCancel(req.SessionID, cancelPrompt)
+	promptCtx, cancelPrompt := context.WithCancelCause(promptCtx)
+	promptReg := t.registerPromptCancel(req.SessionID, func() { cancelPrompt(nativeturn.ErrStopped) })
 	defer func() {
 		t.unregisterPromptCancel(req.SessionID, promptReg)
-		cancelPrompt()
+		cancelPrompt(nil)
 	}()
 
 	if policyName := t.resolveSessionHITLPolicy(sess); policyName != "" {

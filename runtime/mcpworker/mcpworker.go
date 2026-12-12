@@ -28,6 +28,7 @@ const (
 )
 
 type MCPToolRequest struct {
+	PreviewSession string         `json:"preview_session,omitempty"`
 	DesktopBrowser string         `json:"desktop_browser,omitempty"`
 	SessionID      string         `json:"session_id,omitempty"`
 	Tool           string         `json:"tool"`
@@ -243,8 +244,15 @@ func (m *Manager) StartWorker(ctx context.Context, srv *runtimetypes.MCPServer) 
 		if req.DesktopBrowser != "" && req.DesktopBrowser != desktopBrowser {
 			return errorReply(errors.New("Browser registration changed; request a new tool call"))
 		}
+		var meta map[string]any
+		if desktopBrowser != "" && req.Tool == runtimetypes.DesktopPreviewTool {
+			if req.DesktopBrowser == "" || req.PreviewSession == "" || req.SessionID == "" {
+				return errorReply(errors.New("preview_screenshot requires the active desktop chat"))
+			}
+			meta = map[string]any{"contenox.dev/previewSession": req.PreviewSession}
+		}
 		pool := m.getOrCreatePool(ctx, w, req.SessionID)
-		result, err := pool.CallTool(ctx, req.Tool, req.Args)
+		result, err := pool.CallToolWithMeta(ctx, req.Tool, req.Args, meta)
 		if err != nil {
 			return errorReply(err)
 		}

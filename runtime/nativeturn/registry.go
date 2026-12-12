@@ -12,6 +12,9 @@ import (
 
 var ErrClosed = errors.New("nativeturn: registry is closed")
 
+// ErrStopped distinguishes an explicit Stop from losing the viewer or shutting down.
+var ErrStopped = errors.New("nativeturn: stopped by user")
+
 type Registry struct {
 	cfg Config
 
@@ -67,7 +70,7 @@ func (t *Turn) Await(ctx context.Context) (Result, bool) {
 
 func (t *Turn) Detach(viewerID string) { t.ts.detach(viewerID) }
 
-func (t *Turn) Cancel() { t.ts.teardown() }
+func (t *Turn) Cancel() { t.ts.stop() }
 
 func (r *Registry) Start(sid libacp.SessionID, fn TurnFunc, viewer Viewer) (*Turn, bool, error) {
 	return r.start(sid, fn, nil, viewer, false)
@@ -127,7 +130,7 @@ func (r *Registry) Cancel(sid libacp.SessionID) bool {
 	if !ok {
 		return false
 	}
-	ts.teardown()
+	ts.stop()
 	return true
 }
 
@@ -215,13 +218,15 @@ func (r *Registry) Close() error {
 
 func (r *Registry) newTurnSession(sid libacp.SessionID) *turnSession {
 	started := time.Now()
-	turnCtx, cancel := context.WithDeadline(r.rootCtx, started.Add(r.cfg.TurnDeadline))
+	deadlineCtx, cancel := context.WithDeadline(r.rootCtx, started.Add(r.cfg.TurnDeadline))
+	turnCtx, stop := context.WithCancelCause(deadlineCtx)
 	return &turnSession{
 		reg:       r,
 		sessionID: sid,
 		startedAt: started,
 		deadline:  started.Add(r.cfg.TurnDeadline),
 		turnCtx:   turnCtx,
+		stopTurn:  stop,
 		cancel:    cancel,
 		done:      make(chan struct{}),
 		journal:   newJournal(r.cfg.JournalSize),

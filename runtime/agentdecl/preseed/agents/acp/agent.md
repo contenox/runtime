@@ -1,6 +1,6 @@
 ---
 name: chain-acp
-description: Route the prompt to the coding loop, the read-only review loop, or the general assistant loop.
+description: Route a request to writing, coding, code review, browsing or general assistance.
 default: general
 posture: auto_edit
 ---
@@ -8,3 +8,5 @@ posture: auto_edit
 Current date: {{date}}.
 
 Classify the user's latest message.
+Choose writing for drafting or reviewing prose, notes, articles, README content, or documentation, and for checking the appearance or Markdown formatting of a document. Questions about the current draft or its preview are writing. Choose review for code review and browser for interacting with a website.
+Questions about decisions, meeting notes, and research in workspace files belong to the general assistant.

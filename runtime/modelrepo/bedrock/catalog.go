@@ -138,6 +138,7 @@ func observedFromSummary(summary types.FoundationModelSummary, invokeID string) 
 		Name: invokeID,
 		CapabilityConfig: modelrepo.CapabilityConfig{
 			CanChat:   conversational,
+			CanEmbed:  inputs[types.ModelModalityText] && outputs[types.ModelModalityEmbedding],
 			CanStream: conversational && aws.ToBool(summary.ResponseStreamingSupported),
 			CanPrompt: conversational,
 			CanVision: inputs[types.ModelModalityImage],

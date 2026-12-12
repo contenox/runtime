@@ -96,6 +96,23 @@ func (f editorFixture) saves() []workspaceevents.Event {
 	return out
 }
 
+func TestUnit_EditorContract_FindCannotBeApplied(t *testing.T) {
+	f := newEditorFixture(t)
+	f.file("draft.md", "Über 🌿 find find\r\n")
+	status, _, result := f.do("POST", "/workspace/replace", map[string]any{"readOnly": true, "pattern": "find", "replacement": "ignored"}, nil)
+	require.Equal(t, http.StatusOK, status)
+	require.NotContains(t, result, "id")
+	require.NotContains(t, result, "expiresAt")
+	require.EqualValues(t, 2, result["totalMatches"])
+	file := result["files"].([]any)[0].(map[string]any)
+	hunk := file["hunks"].([]any)[0].(map[string]any)
+	require.NotContains(t, hunk, "after")
+	require.Equal(t, []any{"Über 🌿 find find"}, hunk["before"])
+	ranges := hunk["ranges"].([]any)
+	require.EqualValues(t, 8, ranges[0].(map[string]any)["start"])
+	require.EqualValues(t, 17, ranges[1].(map[string]any)["end"])
+}
+
 func TestUnit_EditorContract_ReadCarriesTheVersionTheAgentGuardUses(t *testing.T) {
 	f := newEditorFixture(t)
 	f.file("main.go", "package main\n")

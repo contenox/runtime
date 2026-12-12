@@ -331,6 +331,11 @@ func runServe(cmd *cobra.Command, args []string) error {
 			missionSupervision{missions: missions, hitl: hitlSvc},
 		), missiontools.WithSpawner(fleetSpawner{fleet: fleetRef.get}, missions, subagentDefaults(db))),
 	}
+	search := registerWorkspaceSearch(localTools, db, dbPath, func(ctx context.Context) (string, error) {
+		return workspaceFactory.Resolve(acpsvc.NewSessionEventCwdResolver(db)(ctx))
+	}, func() *enginesvc.Engine { return engine })
+	search.policy = hitlSvc
+	defer search.close()
 	if oracleCfg.enabled() {
 		localTools[oracletools.ToolsProviderName] = oracletools.New(oracleResolver{
 			hitl: hitlSvc, missions: missions, store: oracleStore, out: os.Stderr, approves: oracleCfg.approves,
@@ -643,8 +648,14 @@ func runServe(cmd *cobra.Command, args []string) error {
 		Think:       opts.EffectiveThink,
 	}
 
+	inference, _, closeInference, err := inferenceSetupFactory(db, bus, engine, nil, tracker, workspaceID)(ctx)
+	if err != nil {
+		return fmt.Errorf("build inference setup: %w", err)
+	}
+	defer closeInference()
 	apiMux := http.NewServeMux()
 	cleanupAPI, err := serverapi.New(ctx, apiMux, nodeID, "local", config, serverapi.Dependencies{
+		Inference:             inference,
 		DB:                    db,
 		PubSub:                bus,
 		State:                 engine.State,

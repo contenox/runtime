@@ -191,6 +191,30 @@ type AvailableModel struct {
 	CompletionMode         string   `json:"completionMode,omitempty"`
 }
 
+func availableModel(provider, name string, model runtimestate.ModelPullStatus) AvailableModel {
+	return AvailableModel{
+		ContextTokens:          model.ContextLength,
+		Digest:                 model.Digest,
+		NativeBackend:          model.NativeBackend,
+		Registered:             model.Registered,
+		DeclaredCapabilities:   model.DeclaredCapabilities,
+		AdvertisedCapabilities: model.AdvertisedCapabilities,
+		AdapterCapabilities:    model.AdapterCapabilities,
+		Provider:               provider,
+		Name:                   name,
+		Chat:                   model.CanChat,
+		Prompt:                 model.CanPrompt,
+		Embed:                  model.CanEmbed,
+		Vision:                 model.CanVision,
+		Audio:                  model.CanAudio,
+		CompletionMode:         model.CompletionMode,
+		FIMFormat:              model.FIMFormat,
+		Autocomplete:           model.CanAutocomplete,
+		NextEditFormat:         model.NextEditFormat,
+		NextEdit:               model.CanNextEdit,
+	}
+}
+
 // Configuration is a read-only view of saved configuration and current observations.
 type Configuration struct {
 	Roles         []RoleStatus                         `json:"roles"`
@@ -262,7 +286,7 @@ func (s *Service) Configuration(ctx context.Context) (Configuration, error) {
 				}
 				key := backend.ID + "/" + name
 				if name != "" && !seen[key] {
-					result.Models = append(result.Models, AvailableModel{ContextTokens: model.ContextLength, Digest: model.Digest, NativeBackend: model.NativeBackend, Registered: model.Registered, DeclaredCapabilities: model.DeclaredCapabilities, AdvertisedCapabilities: model.AdvertisedCapabilities, AdapterCapabilities: model.AdapterCapabilities, Provider: runtimestate.ConnectionSelector(backend.ID), Name: name, Chat: model.CanChat, Prompt: model.CanPrompt, Embed: model.CanEmbed, Vision: model.CanVision, Audio: model.CanAudio, CompletionMode: model.CompletionMode, FIMFormat: model.FIMFormat, Autocomplete: model.CanAutocomplete, NextEditFormat: model.NextEditFormat, NextEdit: model.CanNextEdit})
+					result.Models = append(result.Models, availableModel(runtimestate.ConnectionSelector(backend.ID), name, model))
 					seen[key] = true
 				}
 			}

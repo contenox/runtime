@@ -91,15 +91,18 @@ func (d ModelDescriptor) RoleMemoryBytes(role, kvType string) int64 {
 	default:
 		return 0
 	}
-	if d.AutoContextLimit < tokens || !d.AutoKVProfile.Valid() || d.SizeBytes <= 0 {
-		return 0
-	}
-	return costForHotContext(d, tokens, kvType).total()
+	return d.ContextMemoryBytes(tokens, kvType)
 }
 
 // ContextMemoryBytes estimates weights, runtime overhead and KV for a reviewed context within the qualified native ceiling.
 func (d ModelDescriptor) ContextMemoryBytes(tokens int, kvType string) int64 {
-	if tokens <= 0 || tokens > d.AutoContextLimit || !d.AutoKVProfile.Valid() || d.SizeBytes <= 0 {
+	if tokens <= 0 || tokens > d.AutoContextLimit || d.SizeBytes <= 0 {
+		return 0
+	}
+	if d.EmbeddingResidentBytes >= d.SizeBytes && tokens <= d.Embedding.ContextTokens && d.SupportsRetrieval() {
+		return d.EmbeddingResidentBytes
+	}
+	if !d.AutoKVProfile.Valid() {
 		return 0
 	}
 	return costForHotContext(d, tokens, kvType).total()

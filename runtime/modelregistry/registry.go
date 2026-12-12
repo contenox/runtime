@@ -27,6 +27,8 @@ type ModelDescriptor struct {
 	Embedding EmbeddingProfile `json:"embedding,omitempty"`
 	// AutoContextLimit is the verified native context ceiling, without extrapolation.
 	AutoContextLimit int `json:"autoContextLimit,omitempty"`
+	// EmbeddingResidentBytes budgets a dedicated encoder at its full retrieval window, including runtime workspace.
+	EmbeddingResidentBytes int64 `json:"embeddingResidentBytes,omitempty"`
 	// AutoKVProfile conservatively estimates hot f16 KV storage before download.
 	AutoKVProfile capacity.LayerKVProfile `json:"autoKVProfile,omitempty"`
 	Origin        string                  `json:"origin,omitempty"`

@@ -46,7 +46,7 @@ func TestSystem_BedrockCatalog_RegisteredAndChatCapable(t *testing.T) {
 	chatCapable := 0
 	for _, model := range models {
 		require.False(t, model.CanThink, "the vendor publishes no reasoning field, so the catalogue declares none")
-		require.False(t, model.CanEmbed, "bedrock embeddings are unimplemented; the catalog must not advertise them")
+		require.Equal(t, model.CanEmbed, catalogue.ProviderFor(model).CanEmbed())
 		if model.CanChat {
 			chatCapable++
 		}
@@ -55,7 +55,7 @@ func TestSystem_BedrockCatalog_RegisteredAndChatCapable(t *testing.T) {
 
 	provider := catalogue.ProviderFor(models[0])
 	require.Equal(t, "bedrock", provider.GetType())
-	require.False(t, provider.CanEmbed())
+	require.Equal(t, models[0].CanEmbed, provider.CanEmbed())
 	require.False(t, provider.CanThink())
 	require.Equal(t, models[0].CanChat, provider.CanChat())
 }

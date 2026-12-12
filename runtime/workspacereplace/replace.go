@@ -19,6 +19,7 @@ import (
 var ErrInvalidQuery = errors.New("invalid replace query")
 
 type Query struct {
+	ReadOnly      bool     `json:"readOnly,omitempty"`
 	Pattern       string   `json:"pattern"`
 	Replacement   string   `json:"replacement"`
 	Regex         bool     `json:"regex"`
@@ -50,9 +51,16 @@ func DefaultLimits() Limits {
 }
 
 type Hunk struct {
-	Line   int      `json:"line"`
-	Before []string `json:"before"`
-	After  []string `json:"after"`
+	Line   int          `json:"line"`
+	Before []string     `json:"before"`
+	After  []string     `json:"after,omitempty"`
+	Ranges []MatchRange `json:"ranges,omitempty"`
+}
+
+// MatchRange uses UTF-16 offsets into the excerpt with normalized LF endings.
+type MatchRange struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 type FilePlan struct {
@@ -205,15 +213,21 @@ func Build(ctx context.Context, root string, q Query, skip SkipFunc, lim Limits)
 		if rderr != nil || isBinary(content) {
 			return nil
 		}
-		fp, ok := planFile(m, rel, content, lim)
+		fileLimits := lim
+		fileLimits.MaxMatches -= plan.TotalMatches
+		fp, ok := planFile(m, rel, content, fileLimits, q.ReadOnly)
 		if !ok {
 			return nil
 		}
-		if planBytes+len(fp.Content) > lim.MaxPlanBytes {
+		size := len(fp.Content)
+		if q.ReadOnly {
+			size = len(content)
+		}
+		if planBytes+size > lim.MaxPlanBytes {
 			plan.Truncated = true
 			return filepath.SkipAll
 		}
-		planBytes += len(fp.Content)
+		planBytes += size
 		plan.Files = append(plan.Files, fp)
 		plan.TotalMatches += fp.Matches
 		if plan.TotalMatches >= lim.MaxMatches {
@@ -242,26 +256,39 @@ type span struct {
 	rep        []byte
 }
 
-func planFile(m *matcher, rel string, content []byte, lim Limits) (FilePlan, bool) {
+func planFile(m *matcher, rel string, content []byte, lim Limits, readOnly bool) (FilePlan, bool) {
 	var spans []span
-	for _, idx := range m.re.FindAllSubmatchIndex(content, -1) {
+	indices := m.re.FindAllSubmatchIndex
+	if readOnly {
+		indices = m.re.FindAllIndex
+	}
+	for _, idx := range indices(content, -1) {
 		if idx[1] == idx[0] || !m.wholeWordAt(content, idx[0], idx[1]) {
 			continue
 		}
-		spans = append(spans, span{start: idx[0], end: idx[1], rep: m.expand(content, idx)})
+		s := span{start: idx[0], end: idx[1]}
+		if !readOnly {
+			s.rep = m.expand(content, idx)
+		}
+		spans = append(spans, s)
+		if readOnly && len(spans) >= lim.MaxMatches {
+			break
+		}
 	}
 	if len(spans) == 0 {
 		return FilePlan{}, false
 	}
 	var out bytes.Buffer
-	out.Grow(len(content))
-	last := 0
-	for _, s := range spans {
-		out.Write(content[last:s.start])
-		out.Write(s.rep)
-		last = s.end
+	if !readOnly {
+		out.Grow(len(content))
+		last := 0
+		for _, s := range spans {
+			out.Write(content[last:s.start])
+			out.Write(s.rep)
+			last = s.end
+		}
+		out.Write(content[last:])
 	}
-	out.Write(content[last:])
 
 	breaks := []int{}
 	for i, b := range content {
@@ -306,6 +333,19 @@ func planFile(m *matcher, rel string, content []byte, lim Limits) (FilePlan, boo
 			break
 		}
 		from, to := lineStart(first), lineEnd(lastLine)
+		if readOnly {
+			h := Hunk{Line: first + 1, Before: lines(content[from:to])}
+			cursor, offset := from, 0
+			for _, s := range spans[i:j] {
+				start := offset + editorLength(content[cursor:s.start])
+				offset = start + editorLength(content[s.start:s.end])
+				h.Ranges = append(h.Ranges, MatchRange{Start: start, End: offset})
+				cursor = s.end
+			}
+			fp.Hunks = append(fp.Hunks, h)
+			i = j
+			continue
+		}
 		var after bytes.Buffer
 		cursor := from
 		for _, s := range spans[i:j] {
@@ -318,6 +358,20 @@ func planFile(m *matcher, rel string, content []byte, lim Limits) (FilePlan, boo
 		i = j
 	}
 	return fp, true
+}
+
+func editorLength(text []byte) int {
+	n := 0
+	for i, r := range string(text) {
+		if r == '\r' && i+1 < len(text) && text[i+1] == '\n' {
+			continue
+		}
+		n++
+		if r > 0xffff {
+			n++
+		}
+	}
+	return n
 }
 
 func lines(b []byte) []string {

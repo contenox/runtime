@@ -182,6 +182,12 @@ func TestUnit_AutoHotContext_ResidentBudget(t *testing.T) {
 		if !d.AutoEligible {
 			continue
 		}
+		if d.EmbeddingResidentBytes > 0 {
+			if d.RoleMemoryBytes("embedding", "f16") != d.EmbeddingResidentBytes || d.AutoHotContext(48<<30) != 0 {
+				t.Fatalf("encoder %s must budget its retrieval window independently of a generation cache", d.Name)
+			}
+			continue
+		}
 		if d.AutoContextLimit <= 0 || !d.AutoKVProfile.Valid() {
 			t.Fatalf("missing metadata for %s", d.Name)
 		}

@@ -49,6 +49,9 @@ func TestDesktopBrowserSelectedProfileGatesDispatch(t *testing.T) {
 	_, _, repo, err := buildTools(ctx, Config{EnableHITL: true, HITLPolicySource: hitlservice.NewFSPolicySource(dir),
 		AskApproval: func(ctx context.Context, req hitlservice.ApprovalRequest) (bool, error) {
 			asks = append(asks, req.ToolName)
+			if req.ToolName == "preview_screenshot" {
+				return true, nil
+			}
 			if req.ToolName == "navigate" {
 				server, err := store.GetMCPServerByName(ctx, "browser")
 				if err != nil {
@@ -86,11 +89,24 @@ func TestDesktopBrowserSelectedProfileGatesDispatch(t *testing.T) {
 		require.NoError(t, call("browser_research", tool))
 		require.Equal(t, server.DesktopBrowserKey(), (<-calls).DesktopBrowser)
 	}
+	require.Error(t, call("browser_research", "preview_screenshot"))
+	require.Error(t, call("strict", "preview_screenshot"))
+	require.ErrorContains(t, call("default", "preview_screenshot"), "desktop chat")
+	_, err = db.WithoutTransaction().ExecContext(ctx, "INSERT INTO message_indices(id, identity, workspace_id, name) VALUES ($1, $2, $3, $4)", "internal", "acp-client", "workspace", "acp-current")
+	require.NoError(t, err)
+	turn := context.WithValue(ctx, runtimetypes.SessionIDContextKey, "internal")
+	_, _, err = repo.Exec(hitlservice.WithPolicyName(turn, agentdecl.EnvelopePolicyFile("default")), time.Now(),
+		map[string]any{"sessionId": "another-chat"}, false, &taskengine.ToolsCall{Name: "browser", ToolName: "preview_screenshot"})
+	require.NoError(t, err)
+	require.Len(t, calls, 1)
+	captured := <-calls
+	require.Equal(t, "acp-current", captured.PreviewSession)
+	require.Equal(t, server.DesktopBrowserKey(), captured.DesktopBrowser)
 	require.Error(t, call("browser_research", "tab_audio"))
 	require.Error(t, call("default", "tab_audio"))
 	require.Error(t, call("strict", "screenshot"))
 	require.ErrorContains(t, call("default", "navigate"), "Browser registration changed")
-	require.Equal(t, []string{"tab_audio", "navigate"}, asks)
+	require.Equal(t, []string{"preview_screenshot", "preview_screenshot", "tab_audio", "navigate"}, asks)
 	require.Empty(t, calls)
 }
 

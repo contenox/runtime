@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/aws/smithy-go"
 	"github.com/contenox/runtime/internal/modeld/modelstore"
 	"github.com/contenox/runtime/internal/transport"
 	"github.com/contenox/runtime/libdbexec"
@@ -41,6 +42,13 @@ func AddRoutes(ctx context.Context, mux *http.ServeMux, db libdbexec.DBManager, 
 	root := modeldconn.DataRootFromContext(ctx)
 	h := &handler{ctx: modeldconn.WithDataRoot(ctx, root), root: root, db: db, setup: setup, prepare: prepare, acquisition: acquisition, store: modelstore.NewAdmin(modelstore.Dir(root, ""))}
 	mux.HandleFunc("GET /local-ai/models", h.models)
+	mux.HandleFunc("GET /editor/rewrite", h.getWritingRoute)
+	mux.HandleFunc("POST /editor/rewrite", h.rewriteSelection)
+	mux.HandleFunc("GET /editor/autocomplete", h.getEditorSetup)
+	mux.HandleFunc("PUT /editor/autocomplete", h.updateEditorSetup)
+	mux.HandleFunc("POST /editor/autocomplete", h.completeDocument)
+	mux.HandleFunc("GET /workspace-search/setup", h.getSearchSetup)
+	mux.HandleFunc("PUT /workspace-search/setup", h.updateSearchSetup)
 	mux.HandleFunc("DELETE /local-ai/models/{name}", h.remove)
 	mux.HandleFunc("POST /local-ai/imports/{name}", h.importFiles)
 	mux.HandleFunc("GET /local-ai/hardware", h.hardware)
@@ -60,26 +68,40 @@ func reply(w http.ResponseWriter, code int, value any) {
 }
 
 func fail(w http.ResponseWriter, code int, err error) {
+	var awsError smithy.APIError
+	if errors.As(err, &awsError) && (awsError.ErrorCode() == "ExpiredTokenException" || awsError.ErrorCode() == "ExpiredToken") {
+		reply(w, code, map[string]string{
+			"code":    "aws_credentials_expired",
+			"message": "Your AWS credentials have expired. Renew your AWS login or update the saved credentials in Providers, then try again.",
+		})
+		return
+	}
 	reply(w, code, map[string]string{"message": err.Error()})
 }
 
 type model struct {
-	LoRA            bool   `json:"lora,omitempty"`
-	MediaError      string `json:"mediaError,omitempty"`
-	sourceURL       string
-	primaryRevision string
-	mediaRevision   string
-	MediaEnabled    bool                      `json:"mediaEnabled,omitempty"`
-	MediaDevice     transport.ExecutionTarget `json:"mediaDevice,omitzero"`
-	Name            string                    `json:"name"`
-	Label           string                    `json:"label"`
-	Engine          string                    `json:"engine"`
-	Pipeline        string                    `json:"pipeline,omitempty"`
-	Bytes           int64                     `json:"bytes"`
-	Installed       bool                      `json:"installed"`
-	Chat            bool                      `json:"chat"`
-	Assigned        bool                      `json:"assigned"`
-	Primary         bool                      `json:"primary"`
+	LoRA                 bool   `json:"lora,omitempty"`
+	MediaError           string `json:"mediaError,omitempty"`
+	sourceURL            string
+	primaryRevision      string
+	autocompleteRevision string
+	CompletionMode       string `json:"completionMode,omitempty"`
+	Completion           bool   `json:"completion,omitempty"`
+	embeddingRevision    string
+	Embedding            bool `json:"embedding,omitempty"`
+	SearchEnabled        bool `json:"searchEnabled,omitempty"`
+	mediaRevision        string
+	MediaEnabled         bool                      `json:"mediaEnabled,omitempty"`
+	MediaDevice          transport.ExecutionTarget `json:"mediaDevice,omitzero"`
+	Name                 string                    `json:"name"`
+	Label                string                    `json:"label"`
+	Engine               string                    `json:"engine"`
+	Pipeline             string                    `json:"pipeline,omitempty"`
+	Bytes                int64                     `json:"bytes"`
+	Installed            bool                      `json:"installed"`
+	Chat                 bool                      `json:"chat"`
+	Assigned             bool                      `json:"assigned"`
+	Primary              bool                      `json:"primary"`
 }
 
 func (h *handler) library(ctx context.Context) ([]model, error) {
@@ -106,7 +128,11 @@ func (h *handler) library(ctx context.Context) ([]model, error) {
 	}
 	items := map[string]model{}
 	for _, entry := range entries {
-		items[entry.Name] = model{sourceURL: entry.SourceURL, Name: entry.Name, Label: entry.DisplayLabel, Bytes: entry.SizeBytes + entry.MMProjSizeBytes, Engine: entry.BackendType(), Pipeline: entry.Pipeline, Chat: entry.Pipeline == "" && (!entry.Curated || slices.Contains(inferencesetup.RolesServed(entry), inferencesetup.RoleChat))}
+		mode := ""
+		if entry.SupportsCompletion() {
+			mode = entry.Completion.Mode
+		}
+		items[entry.Name] = model{CompletionMode: mode, sourceURL: entry.SourceURL, Name: entry.Name, Label: entry.DisplayLabel, Bytes: entry.SizeBytes + entry.MMProjSizeBytes, Engine: entry.BackendType(), Pipeline: entry.Pipeline, Completion: entry.SupportsCompletion(), Embedding: entry.SupportsRetrieval(), Chat: entry.Pipeline == "" && (!entry.Curated || slices.Contains(inferencesetup.RolesServed(entry), inferencesetup.RoleChat))}
 	}
 	for _, file := range installed {
 		item, known := items[file.Name]
@@ -127,6 +153,9 @@ func (h *handler) library(ctx context.Context) ([]model, error) {
 		}
 		if item, ok := items[role.Model]; ok && (local[role.ConnectionID] || role.Provider == "modeld" || role.Provider == "local") {
 			item.Assigned = true
+			if role.Role == inferencesetup.RoleEmbedding {
+				item.SearchEnabled = role.Enabled && role.State == "available"
+			}
 			if role.Role == "primary" {
 				item.Primary = true
 			}
@@ -151,6 +180,8 @@ func (h *handler) library(ctx context.Context) ([]model, error) {
 	models := make([]model, 0, len(items))
 	for _, m := range items {
 		m.primaryRevision = primaryRevision
+		m.autocompleteRevision = mediaRevisions[inferencesetup.RoleAutocomplete]
+		m.embeddingRevision = mediaRevisions[inferencesetup.RoleEmbedding]
 		m.mediaRevision = mediaRevisions[transport.MediaRoleForPipeline(m.Pipeline)]
 		if m.Label == "" {
 			m.Label = m.Name
@@ -204,7 +235,9 @@ func (h *handler) hardware(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	reply(w, 200, map[string]any{"device": hw.Label, "memory": hw.MemoryBytes, "systemMemory": hw.SystemTotalBytes, "recommendation": selected})
+	embedding, _ := modelregistry.SelectRole(catalog, inferencesetup.RoleEmbedding, "", hw.PreferredBackend, hw.MemoryBytes, "")
+	completion, _ := modelregistry.SelectRole(catalog, inferencesetup.RoleAutocomplete, "", hw.PreferredBackend, hw.MemoryBytes, "")
+	reply(w, 200, map[string]any{"device": hw.Label, "memory": hw.MemoryBytes, "systemMemory": hw.SystemTotalBytes, "recommendation": selected, "embeddingRecommendation": embedding.Name, "autocompleteRecommendation": completion.Name})
 }
 
 // First-run setup only budgets for chat. Prefer an installed model, then the

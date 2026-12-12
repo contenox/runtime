@@ -70,6 +70,7 @@ func TestUnit_ChainEquivalence_CompiledACPTreeMatchesTheHandWrittenChain(t *test
 	}
 	require.NotNil(t, router, "the compiled tree opens with a router")
 	require.Equal(t, "chain-acp-browser-agent", gotoFor(router, taskengine.OpEquals, "browser"))
+	require.Equal(t, "chain-acp-writing-agent", gotoFor(router, taskengine.OpEquals, "writing"))
 	for _, branch := range router.Transition.Branches {
 		assert.NotEmpty(t, equivalenceTaskByID(compiled, branch.Goto), "router target %q exists", branch.Goto)
 	}
@@ -107,7 +108,7 @@ func TestUnit_ChainEquivalence_CompiledACPTreeMatchesTheHandWrittenChain(t *test
 			assert.Equal(t, recoveryBudget, loopBudget(compiled, task.ID), "%s keeps the recovery budget", task.ID)
 		}
 	}
-	assert.Equal(t, 4, agentTasks, "browser, coding, general and review each have a loop")
+	assert.Equal(t, 5, agentTasks, "browser, writing, coding, general and review each have a loop")
 	assert.GreaterOrEqual(t, recoveryTasks, 2, "the tree keeps recovery loops where the chain had them")
 
 	var terminal *taskengine.TaskDefinition

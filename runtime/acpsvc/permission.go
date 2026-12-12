@@ -10,6 +10,7 @@ import (
 	"github.com/contenox/runtime/libacp"
 	"github.com/contenox/runtime/runtime/approvalflow"
 	"github.com/contenox/runtime/runtime/hitlservice"
+	"github.com/contenox/runtime/runtime/nativeturn"
 	"github.com/contenox/runtime/runtime/runtimetypes"
 	"github.com/contenox/runtime/runtime/taskengine"
 )
@@ -69,6 +70,20 @@ func (t *Transport) AskApproval(ctx context.Context, req hitlservice.ApprovalReq
 		return allowed, err
 	}
 	defer ask.Close()
+	// Either the client RPC or the durable waiter can observe Stop first.
+	// Retire only this turn's ask. Disconnect and shutdown must leave durable
+	// decisions recoverable. RespondBy only transitions a still-pending row.
+	defer func() {
+		if !errors.Is(context.Cause(ctx), nativeturn.ErrStopped) {
+			return
+		}
+		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		err := t.deps.Approvals.RespondBy(recordCtx, ask.ID, false, decidedByACPClient, string(hitlservice.DecisionCancelled))
+		if err != nil && !errors.Is(err, hitlservice.ErrApprovalAlreadyResolved) && !errors.Is(err, hitlservice.ErrApprovalExpired) {
+			slog.Warn("acpsvc: could not retire stopped approval", "id", ask.ID, "error", err)
+		}
+	}()
 
 	decided := make(chan askOutcome, 1)
 	go func() {
@@ -86,6 +101,9 @@ func (t *Transport) AskApproval(ctx context.Context, req hitlservice.ApprovalReq
 
 	select {
 	case a := <-answered:
+		if errors.Is(context.Cause(ctx), nativeturn.ErrStopped) {
+			return false, context.Canceled
+		}
 		allowed, outcome, err := clientAnswer(ctx, a.resp, a.err, reportErr, reportChange)
 		if outcome == hitlservice.DecisionTimedOut {
 			return allowed, err
@@ -106,6 +124,9 @@ func (t *Transport) AskApproval(ctx context.Context, req hitlservice.ApprovalReq
 		return d.verdict.Approved, d.err
 	case d := <-decided:
 		cancelRPC()
+		if errors.Is(context.Cause(ctx), nativeturn.ErrStopped) {
+			return false, context.Canceled
+		}
 		reportChange("outcome", "resolved_elsewhere")
 		reportChange("decided_by", d.verdict.DecidedBy)
 		t.withdrawCard(ctx, acpSessionID, toolCallID, d)

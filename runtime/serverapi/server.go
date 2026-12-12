@@ -100,6 +100,7 @@ type Config struct {
 }
 
 type Dependencies struct {
+	Inference             *inferencesetup.Service
 	DB                    libdb.DBManager
 	PubSub                libbus.Messenger
 	State                 *runtimestate.State
@@ -209,9 +210,13 @@ func registerProductRoutes(ctx context.Context, mux *http.ServeMux, config *Conf
 	if acquisitionTracker == nil {
 		acquisitionTracker = libtracker.NoopTracker{}
 	}
-	setup, err := inferencesetup.New(deps.DB, deps.State, acquisitionBus, inferencesetup.RuntimeModelFactory{DB: deps.DB, State: deps.State, Bus: acquisitionBus, Tracker: acquisitionTracker})
-	if err != nil {
-		return err
+	setup := deps.Inference
+	if setup == nil {
+		var err error
+		setup, err = inferencesetup.New(deps.DB, deps.State, acquisitionBus, inferencesetup.RuntimeModelFactory{DB: deps.DB, State: deps.State, Bus: acquisitionBus, Tracker: acquisitionTracker})
+		if err != nil {
+			return err
+		}
 	}
 	acquisition, err := modelacquisition.New(deps.DB, setup, deps.State, registry, modelacquisition.StoreInstaller{}, modeldconn.DataRootFromContext(ctx), acquisitionTracker)
 	if err != nil {

@@ -248,6 +248,7 @@ shell = "deny"
 "@desktop-browser.*" = "deny"
 "@desktop-browser.snapshot" = "allow"
 "@desktop-browser.screenshot" = "allow"
+"@desktop-browser.render_markdown" = "allow"
 # Git reads are workspace reads, so they inherit this posture's reading half.
 # Git writes change the index, the worktree or the branch, which a posture that
 # promises to change nothing refuses rather than offers for approval.
@@ -630,6 +631,7 @@ on_exhausted = "finish_stuck"
 "@desktop-browser.*" = "deny"
 "@desktop-browser.snapshot" = "deny"
 "@desktop-browser.screenshot" = "deny"
+"@desktop-browser.render_markdown" = "deny"
 
 # The envelope for a driver you did not write. It differs from strict on one
 # word: deny, not ask. There is no approval prompt worth showing for a session
@@ -676,6 +678,7 @@ on_exhausted = "finish_stuck"
 "@client-mcp.*" = "deny"
 "@desktop-browser.snapshot" = "deny"
 "@desktop-browser.screenshot" = "deny"
+"@desktop-browser.render_markdown" = "deny"
 
 # The oracle adjudication chain, and the only pure allowlist in the set: one
 # toolset granted, everything else denied. Denied rather than approved because

@@ -696,10 +696,10 @@ func nativeCandidate(route inferencesetup.RouteProposal, connection inferenceset
 		return RoleCandidate{}, err
 	}
 	budget := capacity.Resolve(capacity.Params{FreeBytes: pool.AvailableBytes, UserLimitBytes: policy.MaxResidentBytes, MinFreeBytes: policy.MinFreeBytes}).UsableBytes
-	if !artifact.AutoKVProfile.Valid() || tokens > artifact.AutoContextLimit {
+	bytes := artifact.ContextMemoryBytes(tokens, "f16")
+	if bytes <= 0 {
 		return RoleCandidate{}, errors.New("native model allocation contract is incomplete")
 	}
-	bytes := artifact.ContextMemoryBytes(tokens, "f16")
 	if bytes > budget {
 		return RoleCandidate{}, errors.New("native allocation exceeds the pool budget")
 	}

@@ -58,6 +58,26 @@ contenox-runtime tools add weather --url https://api.weather.gov
 
 Full reference: [contenox.com/docs/cli/reference](https://contenox.com/docs/cli/reference/).
 
+## Search workspace files in chat
+
+Choose **Backends → Providers → Search my workspace** to select a connected embedding model. For on-device processing, open **Local AI → Check hardware** and choose the recommended workspace search model. Setup verifies that the model can retrieve a matching passage. A cloud embedding connection receives the eligible file passages and search questions.
+
+The CLI can use an existing AWS login with Amazon Titan for embeddings.
+
+```bash
+contenox-runtime backend add aws --type bedrock --url us-east-1
+contenox-runtime role set embedding bedrock amazon.titan-embed-text-v2:0
+contenox-runtime "What did we decide about the pilot? Search the workspace and cite the minutes."
+contenox-runtime role off embedding
+contenox-runtime role on embedding
+```
+
+Each workspace starts with prose and document patterns in `.contenox/index.include`. Add a pattern such as `*.go` or `src/**` to include code. A single `*` selects all eligible text files, and an empty rules file selects none. Workspace read permissions, Git ignore rules, file size limits and binary checks still apply.
+
+The model's first `workspace_search` call indexes eligible files on disk. Each later call checks for changes, embeds new or modified files, and removes passages for deleted or excluded files. Changing the embedding model, vector dimension, or chunking configuration builds a replacement generation on the next search. That call also collects obsolete generations. Indexing and cleanup run on demand.
+
+The default derived index lives beside the runtime profile in `<profile-db>.index.db`. To use your own PostgreSQL database for passages and vectors, set `CONTENOX_INDEX_POSTGRES_DSN` in the runtime process environment. The database user needs permission to create tables and indexes. Original files stay in the workspace.
+
 ---
 
 ## Permissions

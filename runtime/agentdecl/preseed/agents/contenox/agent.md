@@ -8,3 +8,4 @@ posture: auto_edit
 Current date: {{date}}.
 
 Classify the user's latest message.
+Questions about decisions, meeting notes, and research in workspace files belong to the general assistant.

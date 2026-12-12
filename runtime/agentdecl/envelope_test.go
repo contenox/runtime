@@ -77,6 +77,7 @@ missions.fire = "allow"
 `)
 	require.Equal(t, []ruleShape{
 		{tools: "mission", tool: "mission_start", action: hitlservice.ActionAllow},
+		{tools: "native-workspace", tool: "workspace_search", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_file", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_file_range", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_image", action: hitlservice.ActionAllow},
@@ -133,6 +134,7 @@ tool = "git_status"
 		{tools: "local_fs", tool: "sed", action: hitlservice.ActionDeny, op: hitlservice.OpGlob, value: "**/.git/**"},
 		{tools: "local_fs", tool: "generate_image", action: hitlservice.ActionDeny, op: hitlservice.OpGlob, value: "**/.git/**"},
 		{tools: "local_fs", tool: "generate_video", action: hitlservice.ActionDeny, op: hitlservice.OpGlob, value: "**/.git/**"},
+		{tools: "native-workspace", tool: "workspace_search", action: hitlservice.ActionApprove, op: hitlservice.OpGlob, value: "**/.env"},
 		{tools: "local_fs", tool: "read_file", action: hitlservice.ActionApprove, op: hitlservice.OpGlob, value: "**/.env"},
 		{tools: "local_fs", tool: "read_file_range", action: hitlservice.ActionApprove, op: hitlservice.OpGlob, value: "**/.env"},
 		{tools: "local_fs", tool: "read_image", action: hitlservice.ActionApprove, op: hitlservice.OpGlob, value: "**/.env"},
@@ -143,6 +145,7 @@ tool = "git_status"
 		{tools: "local_fs", tool: "count_stats", action: hitlservice.ActionApprove, op: hitlservice.OpGlob, value: "**/.env"},
 		{tools: "tavily", tool: "search", action: hitlservice.ActionAllow},
 		{tools: "git", tool: "git_status", action: hitlservice.ActionAllow},
+		{tools: "native-workspace", tool: "workspace_search", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_file", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_file_range", action: hitlservice.ActionAllow},
 		{tools: "local_fs", tool: "read_image", action: hitlservice.ActionAllow},

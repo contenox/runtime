@@ -443,12 +443,17 @@ func (srt *sessionRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 }
 
 func (p *MCPSessionPool) CallTool(ctx context.Context, toolName string, args map[string]any) (any, error) {
+	return p.CallToolWithMeta(ctx, toolName, args, nil)
+}
+
+// CallToolWithMeta keeps runtime-owned MCP metadata separate from tool arguments.
+func (p *MCPSessionPool) CallToolWithMeta(ctx context.Context, toolName string, args map[string]any, meta map[string]any) (any, error) {
 	reportErr, reportChange, end := p.tracker.Start(ctx, "call_tool", "mcp_server", "name", p.cfg.Name, "tool", toolName)
 	defer end()
 	if args == nil {
 		args = map[string]any{}
 	}
-	result, err := p.callTool(ctx, toolName, args)
+	result, err := p.callTool(ctx, toolName, args, meta)
 	if err != nil {
 		if shouldReconnectAfterMCPError(err) {
 			if reconnectErr := p.Reconnect(ctx); reconnectErr != nil {
@@ -461,7 +466,7 @@ func (p *MCPSessionPool) CallTool(ctx context.Context, toolName string, args map
 				reportErr(userErr)
 				return nil, userErr
 			}
-			result, err = p.callTool(ctx, toolName, args)
+			result, err = p.callTool(ctx, toolName, args, meta)
 		}
 	}
 	if err != nil {
@@ -472,7 +477,7 @@ func (p *MCPSessionPool) CallTool(ctx context.Context, toolName string, args map
 	return result, nil
 }
 
-func (p *MCPSessionPool) callTool(ctx context.Context, toolName string, args map[string]any) (any, error) {
+func (p *MCPSessionPool) callTool(ctx context.Context, toolName string, args map[string]any, meta map[string]any) (any, error) {
 	session, err := p.Session(ctx)
 	if err != nil {
 		return nil, newMCPError(
@@ -482,6 +487,7 @@ func (p *MCPSessionPool) callTool(ctx context.Context, toolName string, args map
 		)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Meta:      meta,
 		Name:      toolName,
 		Arguments: args,
 	})

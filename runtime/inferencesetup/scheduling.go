@@ -43,6 +43,18 @@ func (s *Service) validateScheduling(ctx context.Context, store runtimetypes.Sto
 		if err != nil {
 			return err
 		}
+		if !enabled && name == RoleEmbedding {
+			for _, proposed := range assignments {
+				if proposed.Role == name {
+					setting, err := readSetting(ctx, store, enabledKey(name))
+					if err != nil {
+						return err
+					}
+					enabled = setting != "disabled"
+					break
+				}
+			}
+		}
 		if !enabled {
 			continue
 		}

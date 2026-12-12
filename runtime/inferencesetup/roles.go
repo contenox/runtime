@@ -102,6 +102,10 @@ func readRoleEnabled(ctx context.Context, store runtimetypes.Store, role string)
 	case "disabled":
 		return false, nil
 	}
+	if role == RoleEmbedding {
+		model, err := readSetting(ctx, store, roleKeys(role)[1])
+		return model != "", err
+	}
 	return spec.enabledByDefault, nil
 }
 
@@ -174,6 +178,7 @@ type ProviderRequest struct {
 
 // Verification records the route and result proven by a real capability request.
 type Verification struct {
+	RetrievalIdentity     string                       `json:"retrievalIdentity,omitempty"`
 	Inputs                InputRequirement             `json:"inputs"`
 	NativeExecutions      []transport.SessionExecution `json:"nativeExecutions,omitempty"`
 	ConfigurationRevision string                       `json:"configurationRevision,omitempty"`
@@ -261,6 +266,10 @@ var roleSpecs = []struct{ id, name string }{
 
 // Roles returns the effective role assignments and their verification state.
 func (s *Service) Roles(ctx context.Context) ([]RoleStatus, error) {
+	return s.roles(ctx, "")
+}
+
+func (s *Service) roles(ctx context.Context, only string) ([]RoleStatus, error) {
 	store := runtimetypes.New(s.db.WithoutTransaction())
 	chat, err := s.readAssignment(ctx, store, RoleChat)
 	if err != nil {
@@ -268,6 +277,9 @@ func (s *Service) Roles(ctx context.Context) ([]RoleStatus, error) {
 	}
 	roles := make([]RoleStatus, 0, len(roleSpecs))
 	for _, spec := range roleSpecs {
+		if only != "" && only != spec.id {
+			continue
+		}
 		assignment, readErr := s.readAssignment(ctx, store, spec.id)
 		if readErr != nil {
 			return nil, readErr
@@ -392,7 +404,7 @@ func (s *Service) Ready(ctx context.Context) (bool, error) {
 
 // VerifiedRole returns a role only when its current provider, model, and configuration fingerprint match successful verification evidence.
 func (s *Service) VerifiedRole(ctx context.Context, role string) (RoleStatus, error) {
-	roles, err := s.Roles(ctx)
+	roles, err := s.roles(ctx, role)
 	if err != nil {
 		return RoleStatus{}, err
 	}
@@ -700,6 +712,11 @@ func (s *Service) SetNextEditEnabled(ctx context.Context, enabled bool) error {
 // SetRoleEnabled persists whether an optional role is turned on. A role that is off
 // unless chosen must hold verified evidence before it can be turned on.
 func (s *Service) SetRoleEnabled(ctx context.Context, role string, enabled bool) error {
+	return s.SetReviewedRoleEnabled(ctx, role, enabled, "")
+}
+
+// SetReviewedRoleEnabled guards a UI action against replacement of its reviewed assignment.
+func (s *Service) SetReviewedRoleEnabled(ctx context.Context, role string, enabled bool, expectedRevision string) error {
 	spec, optional := optionalRoleSpec(role)
 	if !optional {
 		return fmt.Errorf("inference role %q is required and cannot be turned off; optional roles: %s", role, strings.Join(OptionalRoles(), ", "))
@@ -710,6 +727,15 @@ func (s *Service) SetRoleEnabled(ctx context.Context, role string, enabled bool)
 	}
 	defer release()
 	store := runtimetypes.New(tx)
+	if expectedRevision != "" {
+		current, err := verificationRevision(ctx, store, role)
+		if err != nil {
+			return err
+		}
+		if current != expectedRevision {
+			return ErrConfigurationChanged
+		}
+	}
 	state := "disabled"
 	if enabled {
 		state = "enabled"
@@ -987,6 +1013,10 @@ func (s *Service) verify(ctx context.Context, assignment Assignment) (*Verificat
 			return nil, fmt.Errorf("workspace search verification failed: %w", err)
 		}
 		verification.Dimension = dimension
+		verification.RetrievalIdentity, err = s.retrievalIdentity(ctx, assignment)
+		if err != nil {
+			return nil, err
+		}
 	case RoleAutocomplete:
 		completion, ok := s.models.(CompletionFactory)
 		if !ok {

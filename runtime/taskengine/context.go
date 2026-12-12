@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync/atomic"
 
 	libmodelprovider "github.com/contenox/runtime/runtime/modelrepo"
 )
@@ -55,12 +56,35 @@ func WithRuntimeToolsAllowlist(ctx context.Context, allowlist []string) context.
 	return context.WithValue(ctx, runtimeToolsAllowlistKey{}, runtimeToolsAllowlist{list: allowlist})
 }
 
+type toolLimitsKey struct{}
+type toolLimits map[string]*atomic.Int32
+
+// WithToolCallLimit bounds a named tool for the lifetime of a single turn.
+// Counts survive context shifts and are never shared between chat turns.
+func WithToolCallLimit(ctx context.Context, name string, calls int32) context.Context {
+	limits, _ := ctx.Value(toolLimitsKey{}).(toolLimits)
+	next := make(toolLimits, len(limits)+1)
+	maps.Copy(next, limits)
+	next[name] = new(atomic.Int32)
+	next[name].Store(calls)
+	return context.WithValue(ctx, toolLimitsKey{}, next)
+}
+
+func reserveToolCall(ctx context.Context, name string) bool {
+	limits, _ := ctx.Value(toolLimitsKey{}).(toolLimits)
+	remaining := limits[name]
+	return remaining == nil || remaining.Add(-1) >= 0
+}
+
 func RuntimeHiddenTools(ctx context.Context) []string {
-	list, ok := RuntimeToolsAllowlistFromContext(ctx)
-	if !ok {
-		return nil
-	}
+	list, _ := RuntimeToolsAllowlistFromContext(ctx)
 	var hidden []string
+	limits, _ := ctx.Value(toolLimitsKey{}).(toolLimits)
+	for tool, remaining := range limits {
+		if remaining.Load() <= 0 {
+			hidden = append(hidden, tool)
+		}
+	}
 	for _, entry := range list {
 		if name, isExcluded := strings.CutPrefix(entry, "!"); isExcluded && strings.Contains(name, ".") {
 			hidden = append(hidden, name)

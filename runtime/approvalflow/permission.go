@@ -129,7 +129,7 @@ func ToolKindFor(toolsName, toolName string) libacp.ToolKind {
 		switch base {
 		case "navigate":
 			return libacp.ToolKindFetch
-		case "snapshot", "screenshot", "tab_audio":
+		case "snapshot", "screenshot", "preview_screenshot", "render_markdown", "tab_audio":
 			return libacp.ToolKindRead
 		case "click", "press_key":
 			return libacp.ToolKindExecute

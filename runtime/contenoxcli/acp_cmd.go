@@ -407,6 +407,11 @@ func runACPProfile(cmd *cobra.Command, profile acpProfile) error {
 	}
 
 	var engine *enginesvc.Engine
+	search := registerWorkspaceSearch(tools, db, dbPath, func(ctx context.Context) (string, error) {
+		return roots.Resolve(acpsvc.NewACPCwdResolver(func() *acpsvc.Transport { return transport })(ctx))
+	}, func() *enginesvc.Engine { return engine })
+	search.policy = acpHITL
+	defer search.close()
 	if err := acpsvc.CleanupStaleACPManagedMCPServers(ctx, db); err != nil {
 		return fmt.Errorf("cleanup stale ACP MCP servers: %w", err)
 	}

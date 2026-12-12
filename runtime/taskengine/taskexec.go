@@ -829,6 +829,14 @@ func (exe *SimpleExec) TaskExec(taskCtx context.Context, startingTime time.Time,
 				break
 			}
 
+			// A single model response may contain multiple calls to the same
+			// tool. The advertised list is only refreshed between responses.
+			if !reserveToolCall(taskCtx, toolCall.Function.Name) {
+				exe.appendToolErrorResult(taskCtx, &chatHistory, toolCall, "Tool limit reached for this turn. Answer using the available results.", args)
+				answeredBatch[toolCall.ID] = true
+				continue
+			}
+
 			toolsArgs := make(map[string]string)
 			if currentTask.Tools != nil && currentTask.Tools.Args != nil {
 				toolsArgs = currentTask.Tools.Args

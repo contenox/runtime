@@ -9,6 +9,7 @@ import (
 )
 
 const DesktopBrowserSelector = "@desktop-browser"
+const DesktopPreviewTool = "preview_screenshot"
 
 // DesktopBrowserLauncher is supplied by the parent desktop process. An MCP
 // server's name or self-reported tool annotations alone cannot opt into its grants.

@@ -65,7 +65,7 @@ func TestUnit_BedrockCatalog_CapabilitiesComeFromTheVendorSummary(t *testing.T) 
 	transport := catalogueTransport(catalogueFixture{models: []map[string]any{
 		modelSummary("anthropic.claude-3-5-sonnet-20241022-v2:0", "Claude 3.5 Sonnet v2", true, []string{"TEXT", "IMAGE"}, []string{"TEXT"}),
 		modelSummary("meta.llama3-70b-instruct-v1:0", "Llama 3 70B Instruct", false, []string{"TEXT"}, []string{"TEXT"}),
-		modelSummary("amazon.titan-embed-text-v2:0", "Titan Text Embeddings V2", false, []string{"TEXT"}, []string{"EMBEDDING"}),
+		modelSummary("example.future-embed", "Discovered text embedder", false, []string{"TEXT"}, []string{"EMBEDDING"}),
 		modelSummary("some.undescribed-v1:0", "Undescribed", true, nil, nil),
 	}})
 	models := listModels(t, transport)
@@ -92,11 +92,11 @@ func TestUnit_BedrockCatalog_CapabilitiesComeFromTheVendorSummary(t *testing.T) 
 	require.False(t, textOnly.CanStream, "the vendor's own streaming flag decides streaming")
 	require.False(t, textOnly.CanVision)
 
-	embedding := byName["amazon.titan-embed-text-v2:0"]
+	embedding := byName["example.future-embed"]
 	require.False(t, embedding.CanChat, "an embedding output modality is not a conversational model")
 	require.False(t, embedding.CanStream)
 	require.False(t, embedding.CanPrompt)
-	require.False(t, embedding.CanEmbed, "this adapter speaks only Converse, which does not embed")
+	require.True(t, embedding.CanEmbed)
 
 	undescribed := byName["some.undescribed-v1:0"]
 	require.False(t, undescribed.CanChat)
