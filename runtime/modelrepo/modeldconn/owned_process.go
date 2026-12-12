@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/contenox/runtime/internal/transport"
@@ -18,7 +20,11 @@ import (
 
 func ownedWorkerStatus(ctx context.Context, path, instance, backend string) (modeldprobe.Status, error) {
 	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	// On Windows the worker's atomic rename can make ready.json visible
+	// before the publishing handle closes. Let the existing bounded startup
+	// loop poll again. Invalid content and identity errors remain fatal.
+	const windowsSharingViolation syscall.Errno = 32
+	if errors.Is(err, os.ErrNotExist) || (runtime.GOOS == "windows" && errors.Is(err, windowsSharingViolation)) {
 		return modeldprobe.Status{}, nil
 	}
 	if err != nil {
